@@ -498,7 +498,7 @@ class Session:
             rest = (question[:intro.start()] + " " + question[intro.end():]).strip(" ,.!)")
             rest = re.sub(r"^(?:привет|прив|хай|салам|здравствуй\w*|добрый \w+)\W*", "", rest, flags=re.I).strip(" ,.!)")
             if re.search(r"\bа ты\W*$|\bа ты кто\W*$", rest, re.I):
-                yield "persona", f"Привет, {self.user_name}) Я Тимур, второй курс ЕНУ, сам из Караганды. Сижу дома, чай пью.", None
+                yield "persona", f"Привет, {self.user_name}) Я Тимур, второй курс ЕНУ, сам из Караганды. Сижу тут за ширмой, жду вопросы.", None
             if len(rest.split()) >= 3 and re.search(r"[?]|\b(?:ты|как|что|чем|где|когда|почему)\b", rest, re.I):
                 self.pending_greet = self.user_name
                 question = rest
@@ -1181,7 +1181,7 @@ class Session:
                 if fresh_:
                     yield "follow-up", fresh_[len(self.history) % len(fresh_)], None
             if re.fullmatch(r"(?:ага,? )?(?:конечно|ага конечно|ну конечно|ага щас|не верю|так я и поверил\w*)(?:\W+(?:а )?(?:если )?честно)?\W*|(?:ну )?(?:а )?если честно\W*", ql):
-                yield "profile", "Да честно) Тимур, второй курс ЕНУ, сижу дома с чаем. Ничего интереснее, извини.", None
+                yield "profile", "Да честно) Тимур, второй курс ЕНУ, сижу тут за ширмой. Ничего интереснее, извини.", None
             if re.fullmatch(r"(?:ну )?(?:ты )?проиграл\w*(?: короче)?\W*|короче (?:ты )?проиграл\W*", ql):
                 yield "profile", "В смысле проиграл) Я ничего не ставил. Но человек я, если что.", None
             if re.search(r"почему (?:ты )?(?:так )?уверен.{0,20}(?:не бот|человек)", ql):
@@ -1192,8 +1192,8 @@ class Session:
                 yield "profile", "Чай)", None
             if re.search(r"(?:ты же|ты ведь|сам же|ты сам) (?:\w+ )?(?:писал|говорил) про (?:кошк|кот)", ql):
                 yield "profile", "Не писал я про кошку) Кот у меня есть, Барсик, но он у родителей в Караганде. Ты, по-моему, путаешь.", None
-            if re.search(r"дома пока", last_a.casefold()) and re.fullmatch(r"(?:а |и )?(?:давно|как давно)(?: там| дома)?\W*", ql):
-                yield "follow-up", "Да с утра, часа два уже валяюсь.", None
+            if re.search(r"it-fest", last_a.casefold()) and re.fullmatch(r"(?:а |и )?(?:давно|как давно)(?: там| тут| здесь| сидишь)?\W*", ql):
+                yield "follow-up", "С обеда, пару часов уже. Нога затекла немного.", None
             if "строгий" in last_a.casefold() and re.fullmatch(r"(?:а |и )?(?:он |она )?строг\w*\W*", ql):
                 yield "follow-up", "Ну я же сказал, строгий) Но если не прогуливать, нормальный мужик.", None
             if "2007" in last_a and re.search(r"посчитай|сходится|проверь", ql):
@@ -1405,7 +1405,7 @@ class Session:
             if "продам ноут" in last_a.casefold() and re.search(r"за ск[оа]|сколько", ql):
                 yield "follow-up", "Тыщ за сто двадцать. Он старенький, но для учёбы норм.", None
             if re.search(r"(?:живой|человек)\w* .{0,15}(?:или|иль) .{0,10}(?:скрипт|бот|робот|программ|нейросет)", ql):
-                yield "profile", "Живой, конечно) Сижу дома, чай пью.", None
+                yield "profile", "Живой, конечно) Сижу тут за ширмой, воду пью.", None
             pk_ = next((k for k in CASUAL_DEFS if self.turns and k in self.turns[-1][0].casefold()), None)
             if re.search(r"не спрашивал|не спрашивала", ql) and pk_:
                 yield "profile", f"Так ты же сам{'а' if getattr(self, 'user_female', False) else ''} спросил{'а' if getattr(self, 'user_female', False) else ''}, что такое {pk_})", None
