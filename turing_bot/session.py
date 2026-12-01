@@ -1600,7 +1600,7 @@ class Session:
                 yield "follow-up", "Ну да, на ходу сочинил, видно же по рифме)", None
             if re.search(r"японии", last_a.casefold()) and re.search(r"почему не (?:там|дома)|где родился", ql):
                 yield "follow-up", "Дома норм, но хочется мир посмотреть. Вернуться всегда можно.", None
-            if "самс" in last_a.casefold() and re.search(r"сколько (?:\w+ )?стоит|почем", ql):
+            if "самс" in last_a.casefold() and re.search(r"сколько (?:\w+ )?стоит|почем\b", ql):
                 yield "follow-up", "Самса триста где-то, чай двести, итого пятьсот.", None
             if "за «реал»" in last_a.casefold() and re.search(r"почему", ql) and len(ql) < 30:
                 yield "follow-up", "Батя за них болел, ну и я с детства подсел. Плюс они вечно в Лиге чемпионов.", None
