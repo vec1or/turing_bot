@@ -261,6 +261,8 @@ class Persona:
             return None
         if max(len(_words(p)) for p in parts) > 4:
             return None
+        # «Kaspi Red или Kaspi Gold у тебя?» — the tail belongs to the question, not to the option.
+        parts = [re.sub(r"\s+(?:у (?:тебя|вас)|для тебя|тебе|по-твоему|ты)\s*$", "", p_, flags=re.I) for p_ in parts]
         ranked = [(_rank(part),i,part) for i,part in enumerate(parts)]
         (score, reason), index, selected = max(ranked,key=lambda item:item[0][0])
         legend_pick = _legend_choice(parts)

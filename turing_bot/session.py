@@ -3634,6 +3634,10 @@ class Session:
         # A personal either-or question needs a decision, not a stranger's random line.
         if re.search(r"\bили\b", question, re.I) and re.search(r"\b(?:ты|тебе|тебя)\b|\b\w+(?:ешь|ишь|ёшь)\b", question.casefold()):
             return None
+        # A stranger's line about «himself» is never safe for a question about Timur: a dodge is better
+        # than «Нет, не чувствую» or a school in another country.
+        if re.search(r"\b(?:ты|тебя|тебе|тобой|твой|твоя|твое|твои|твоего|твоей|твоим|сам)\b|\b\w+(?:ешь|ишь|ешься|ишься)\b", question.casefold().replace("ё", "е")):
+            return None
         # Strangers' replies about their own body, family or job contradict the legend.
         q_ = question.casefold().replace("ё", "е")
         if re.search(r"\b(?:ты|тебя|тебе|у тебя|твой|твоя|твое|твои|твоему|твоей|твоего|твою|твоим)\b", q_) and re.search(
