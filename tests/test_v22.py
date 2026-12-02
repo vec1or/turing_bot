@@ -68,7 +68,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_core_facts_are_stable(self):
         self.assertEqual(self.profile.answer("Как тебя зовут?"), "Тимур.")
-        self.assertEqual(self.profile.answer("Сколько тебе лет?"), "Девятнадцать.")
+        self.assertEqual(self.profile.answer("Сколько тебе лет?"), "Мне 19.")
         self.assertIn("Караганд", self.profile.answer("Откуда ты?"))
 
     def test_clock_is_local(self):

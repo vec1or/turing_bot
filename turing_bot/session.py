@@ -443,7 +443,7 @@ class Session:
         for expr, forms in REFERENTS:
             if re.search(expr, context):
                 out = re.sub(r"\b(ей|ему|она|он|ее|его|нее|него)\b", lambda m: forms.get(m[1], m[1]), q)
-                out = re.sub(r"^(?:а |и )?сколько (сестре|маме|папе|ерлану|данияру|барсику)\b", r"сколько лет \1", out)
+                out = re.sub(r"^(?:а |и )?сколько (сестре|маме|папе|ерлану|данияру|барсику)\b", r"сколько лет \1", out, flags=re.I)
                 return out if out != q else question
         return question
 
@@ -1445,7 +1445,7 @@ class Session:
             if th_ and re.search(r"(?:почему|а почему) (?:не|средн)|средн\w* (?:\w+ )?не", ql):
                 yield "follow-up", f"Потому что на медленном участке он едет дольше по времени. Средняя — это весь путь на всё время: {th_[0]:g} на {th_[1]:g}, выходит около {th_[0] / th_[1]:.0f}.", None
             if re.fullmatch(r"(?:ну |а )?(?:и )?сколько тебе(?: лет)?(?: еще раз| ещё раз)?\W*", ql):
-                yield "profile", ("19 же, говорил уже)" if any(re.search(r"девятнадцать|\b19\b", a_.casefold()) for _, a_ in self.history) else "Девятнадцать."), None
+                yield "profile", ("19 же, говорил уже)" if any(re.search(r"девятнадцать|\b19\b", a_.casefold()) for _, a_ in self.history) else "Мне 19."), None
             if re.search(r"чем (?:ты )?докажешь", ql):
                 yield "profile", "Да ничем, наверное) Тут только текст, так что верьте на слово.", None
             if "фонарь" in last_a and re.search(r"подробн|ещ[её]|серь[её]зно", ql):
