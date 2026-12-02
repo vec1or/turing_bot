@@ -2976,8 +2976,41 @@ class Session:
                 self.turns.append((question, text))
                 self.history.append((question, text))
                 return text
+        for word_, num_ in (("одну", "1"), ("одна", "1"), ("один", "1"), ("две", "2"), ("два", "2"), ("три", "3"), ("четыре", "4"), ("пять", "5"), ("шесть", "6"), ("семь", "7"), ("восемь", "8"), ("девять", "9"), ("десять", "10")):
+            claim = re.sub(r"\b" + word_ + r"\b", num_, claim)
+        # A claim about something said a moment ago is checked against that very answer.
+        loose_ = {w[:4] for w in re.findall(r"[а-яё]{4,}", claim)} - {"гово", "сказ", "твой", "тебе", "тебя", "разв", "вроде", "прав"}
+        best_, best_n = None, 0
+        for _, ans_ in list(self.turns)[-3:]:
+            low_a = ans_.casefold().replace("ё", "е")
+            n_ = sum(st in low_a for st in loose_)
+            if n_ > best_n:
+                best_, best_n = ans_, n_
+        if best_ and best_n >= max(1, len(loose_) // 2):
+            low_b = best_.casefold().replace("ё", "е")
+            nums_c = re.findall(r"\d+", claim)
+            nums_a = re.findall(r"\d+", low_b)
+            neg_claim_ = bool(re.search(r"\bне\b|\bни разу\b|\bникогда\b|\bнет\b", claim))
+            neg_ans_ = bool(re.match(r"(?:не|нет|неа|ни разу|пока нет)\b", low_b))
+            if (nums_c and nums_a and not set(nums_c) & set(nums_a)) or neg_claim_ != neg_ans_:
+                sents_ = re.split(r"(?<=[.!])\s", best_)
+                first_b = max(sents_, key=lambda x_: sum(st in x_.casefold().replace("ё", "е") for st in loose_))
+                text = display_text("Не, я по-другому говорил: " + _lower_first(first_b))
+                if text and len(text) <= MAX_CHARS and standalone(text):
+                    self.last_route, self.last_source = "own-words", None
+                    self.turns.append((question, text))
+                    self.history.append((question, text))
+                    return text
         digits_q = re.findall(r"\d+", claim)
         said_recently = (stems and all(st in recent for st in stems) and all(d_ in recent for d_ in digits_q)) or (quoted_ and any(x in recent for x in quoted_))
+        if digits_q and not stems and not said_recently:
+            # «Ты говорил, что три?» — a bare number can match anything; don't guess.
+            text = display_text("Хм, не помню, чтобы так говорил. Может, ты с кем-то из соседей перепутал)")
+            if text and standalone(text):
+                self.last_route, self.last_source = "own-words", None
+                self.turns.append((question, text))
+                self.history.append((question, text))
+                return text
         if (stems or digits_q) and not said_recently:
             # Check the claim against what he would say about it himself, then confirm or correct.
             probe_ = claim.strip(" ,")
