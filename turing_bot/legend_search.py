@@ -17,8 +17,12 @@ STOP = set("""
 слушай скажи расскажи интересно наверное правда реально вообще только даже ладно давай
 которые который которая потому чтобы будто разве вроде кстати после перед через между
 делаешь делал сделал сделать бывает было обычно самый самая самое лучший любимый любимая
-хотел хотела хотелось этого больше больший всех всего нибудь кому-нибудь кому жить живешь вечером вечер
+году годы года годом месяц месяца месяцев дней день дня часов часа часы минут неделю недели раза разу хотел хотела хотелось этого больше больший всех всего нибудь кому-нибудь кому жить живешь вечером вечер
 """.split())
+
+
+# Lines said to a particular listener only fit the question they were written for.
+ADDRESSED = re.compile(r"(?:Мы с тобой|Можно,|Не знаю, как зовут|Давай|Договорились|Конечно, спрашивай|Ахах, спасибо|Спасибо|Пожалуйста)")
 
 
 def _stems(text):
@@ -45,16 +49,25 @@ class LegendSearch:
         q = _stems(question)
         if not q:
             return None
+        low = question.casefold().replace("ё", "е")
+        if re.match(r"^(?:\w+,? )?(?:как (?:вам|тебе|дела|ты|настроение)|ну как)\b", low):
+            return None
+        need_number = bool(re.search(r"\bсколько\b", low))
         best, best_score = None, 0.0
         for reply, keys, pkeys in self.docs:
-            if reply in skip:
+            if reply in skip or ADDRESSED.match(reply):
+                continue
+            if need_number and not re.search(r"\d", reply):
                 continue
             shared = q & keys
             # Two shared stems, at least one of them from what the fact is about, or it is a coincidence.
-            if len(shared) < 2 or not (shared & pkeys):
+            if len({k[:4] for k in shared}) < 2 or not (shared & pkeys):
                 continue
             # A stem from the pattern (what the fact answers) counts more than one from the reply text.
             score = sum(self.idf.get(k, 0) * (1.5 if k in pkeys else 1.0) for k in shared)
+            # Both links must come from what the fact answers; a word from its reply text is a coincidence.
+            if len({k[:4] for k in shared & pkeys}) < 2:
+                continue
             if score > best_score:
                 best, best_score = reply, score
         return best if best_score >= threshold else None
