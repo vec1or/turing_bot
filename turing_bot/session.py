@@ -545,6 +545,13 @@ class Session:
         question = self._resolve_ellipsis(question)
         question = re.sub(r"\bск[оа]к[оа]?\b", "сколько", question, flags=re.I)
         question = re.sub(r"\bщас\b", "сейчас", question, flags=re.I)
+        # From a phone people skip «?»: «ты в доту играешь», «а герой», «сестра есть» are still questions.
+        q_low = question.casefold().replace("ё", "е").strip()
+        if (not re.search(r"[?!.)(]\s*$", question) and len(q_low.split()) <= 8
+                and not re.match(r"^(?:ну |да |ок\w* |ладно |ага |спасибо |рахмет |пока\b|привет\b|салем\b|хай\b)", q_low)
+                and (re.match(r"^(?:а|и|ты|тебе|тебя|у тебя|твой|твоя|твои|вы|у вас|кто|что|чем|где|куда|откуда|когда|почему|зачем|как|какой|какая|какое|какие|сколько|чей|чья|есть|был|была|можно|правда)\b", q_low)
+                     or re.search(r"\b\w+(?:ешь|ишь|ешься|ишься)\b|\b(?:есть|был|была|были)$", q_low))):
+            question = question.rstrip() + "?"
         # «Привет! Ты же из Караганды? / Тебе 19, да?» — greeting, «же» and tag questions only frame the real question.
         if question.rstrip().endswith("?"):
             question = re.sub(r"^(?:привет|салем|сәлем|салам|хай|здравствуй\w*|здарова|здорово)[^.!?,]{0,12}[!,.]\s+(?=\S.{8,})", "", question, flags=re.I)
@@ -2915,7 +2922,8 @@ class Session:
             # Only a question that names something from that exchange continues it.
             # A one- or two-word follow-up («любимое?», «а в японию?») borrows the topic of the last question.
             ctx_ = self.profile.answer(question + " " + last_q_) if (any(w in topic_ for w in words_q) or len(question.split()) <= 3) else None
-            if ctx_ and ctx_ != last_a_:
+            said_ctx = {ans_.casefold() for _, ans_ in self.history} if hasattr(self, "history") else set()
+            if ctx_ and ctx_ != last_a_ and ctx_.casefold() not in said_ctx:
                 yield "follow-up", ctx_, None
         legend_ = _legend_index()
         if legend_ is not None:

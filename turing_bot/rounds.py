@@ -208,6 +208,8 @@ SHAPES = tuple((re.compile(e), r) for e, r in (
     (r"^(?:а |ну )?(?:где|куда)\b.*" + _PERSONAL, ("Да где придётся, обычно рядом с универом или дома.", "Да особо никуда, универ и дом.")),
     (r"^(?:а |ну )?когда\b.*" + _PERSONAL, ("Да давно уже, точно не вспомню.", "Недавно вроде, но точную дату не скажу.")),
 ))
+# Only an evaluation or an interjection is a remark; «сестра есть», «а герой» are questions typed without «?».
+EVALUATIVE = re.compile(r"\)|^(?:ну |а |и |да )?(?:норм\w*|круто|класс\w*|жесть|капец|ого|вау|понятн\w*|ясн\w*|ок\w*|ага|угу|ладно|бывает|прикольн\w*|смешно|забавно|интересно|супер|отлично|хорошо|сочувствую|согласен|точно|верно|правда|серьезно|жиза|кринж|база|лол|ахах\w*|хаха\w*|ору|понял\w*|красава|красавчик|молодец|жаль|обидно|печально|бывает|вкус\w*|сильно|мощно|респект|уважаю|спасибо|ясненько)\b")
 REACTIONS = ("Ага)", "Ну да)", "Понимаю)", "Бывает)", "Ахах, ну да)", "Ну вот так)")
 YESNO_SELF = re.compile(r"^(?:а |ну |и )?(?:ты |у тебя |тебе |тебя )?(?:(?:\w+ )?\w+(?:ешь|ишь|ешься|ишься|ал|ил|ел|ыл|ял|ался|ился)|есть|нравится|любишь|бывает|был\w*)\b")
 YESNO_REPLIES = ("Не особо, если честно.", "Иногда бывает.", "Скорее нет.", "Не, это не про меня)", "Ну так, иногда.")
@@ -338,7 +340,7 @@ class Abstentions:
         normalized = question.casefold().replace("ё","е")
         topical = []
         # A remark of one to three words without a question is a reaction, and gets one back.
-        if "?" not in question and len(normalized.split()) <= 3 and not re.search(_WH + r"|\b(?:ли|скажи|расскажи|напиши|назови|сколько)\b", normalized):
+        if "?" not in question and len(normalized.split()) <= 3 and EVALUATIVE.search(normalized) and not re.search(_PERSONAL + "|" + _WH, normalized):
             topical.extend(REACTIONS)
         if re.search(r"\b(?:мысленно|загадал\w*|задумал\w*|у меня в (?:руке|кармане)|о чем я думаю)\b", normalized):
             topical.append("Я ж не экстрасенс) Дай хоть подсказку, тогда попробую.")
