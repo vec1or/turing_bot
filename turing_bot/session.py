@@ -2913,7 +2913,8 @@ class Session:
             words_q = {w[:5] for w in re.findall(r"[а-яёa-z]{4,}", question.casefold().replace("ё", "е")) if w not in stop_}
             topic_ = (last_q_ + " " + last_a_).casefold().replace("ё", "е")
             # Only a question that names something from that exchange continues it.
-            ctx_ = self.profile.answer(question + " " + last_q_) if any(w in topic_ for w in words_q) else None
+            # A one- or two-word follow-up («любимое?», «а в японию?») borrows the topic of the last question.
+            ctx_ = self.profile.answer(question + " " + last_q_) if (any(w in topic_ for w in words_q) or len(question.split()) <= 3) else None
             if ctx_ and ctx_ != last_a_:
                 yield "follow-up", ctx_, None
         legend_ = _legend_index()
