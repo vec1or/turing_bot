@@ -84,6 +84,8 @@ LEGEND_ATTRS = tuple((re.compile(a), re.compile(t), r) for a, t, r in (
      r"\b52\b|\b50\b", "Стипендия около 52 тысяч."),
     (r"(?:ент|баллов|балла|набрал) .{0,20}\d+|\d+ .{0,20}(?:ент|баллов|балла)",
      r"\b118\b", "На ЕНТ 118 из 140, математика и информатика."),
+    (r"(?:пишешь|программируешь|кодишь|язык\w*) (?:\w+ ){0,2}(?:на )?(?:java\b|джав\w*|javascript|js\b|go\b|golang|rust|раст|c#|си шарп|php|пхп|kotlin|котлин|swift|ruby|руби|python|питон\w*|пайтон\w*|c\+\+|плюсах)",
+     r"python|питон|пайтон|c\+\+|плюсах", "В основном на Python, на парах ещё C++ и SQL."),
     (r"ерлан\w* .{0,25}(?:караганд|школ|из )",
      r"караганд|школ", "Ерлан из Караганды, мы со школы дружим."),
 ))
@@ -2935,7 +2937,7 @@ class Session:
         claim = claim[1] if len(claim) > 1 else q
         claim = re.split(r"[.?!]", claim)[0]
         # Pronouns and «-ешь» verbs are the frame of the claim, not its content.
-        content_ = [w for w in re.findall(r"[а-яё]{4,}", claim)
+        content_ = [w for w in re.findall(r"[а-яё]{4,}|[a-z]{3,}", claim)
                     if w not in {"тебе", "тебя", "твой", "твоя", "твое", "твои", "твоего", "твоей", "твоим", "свой", "своя", "разве", "вроде", "правда", "кажется", "точно", "вообще"}
                     and not re.search(r"(?:ешь|ишь|ешься|ишься)$", w)]
         stems = {w[:5] for w in content_} - {"говор", "сказа", "назва", "напис", "расск", "опиши", "упомя", "минут", "тольк", "буква", "сейча", "значи", "утром", "вчера", "потом", "сегод", "тогда", "этого", "такое"}
@@ -3708,6 +3710,9 @@ class Session:
             return None
         # A personal either-or question needs a decision, not a stranger's random line.
         if re.search(r"\bили\b", question, re.I) and re.search(r"\b(?:ты|тебе|тебя)\b|\b\w+(?:ешь|ишь|ёшь)\b", question.casefold()):
+            return None
+        # «в каком городе» after a story refers to that story; a stranger's «В Кировске» invents a fact.
+        if self.turns and len(question.split()) <= 4 and re.match(r"^(?:а |и |ну )?(?:в каком|в какой|где|когда|сколько|кто|какой|какая|какое|откуда|с кем|во сколько)\b", question.casefold().strip()):
             return None
         # Definitions from strangers' chat are encyclopedia scraps («Программирование процесс создания…»).
         if re.match(r"^(?:а |ну )?(?:что такое|что значит|что означает|объясни\w*|в чем разница|чем отличается)\b", question.casefold().replace("ё", "е").strip()):
