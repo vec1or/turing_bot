@@ -36,7 +36,7 @@ MAX_CHARS = 300
 # Reported news and how a friend reacts to it.
 GOOD_NEWS = re.compile(r"взяли|поступил|сдал\w*\b(?! не)|выиграл|повысили|получилось|женит|выхожу замуж|купил\w* (?:машин|квартир)|хорош\w* новост")
 BAD_NEWS = re.compile(r"уволил|выгнал|завалил|не сдал|бросил\w*|расстал|ужасн\w* день|плох\w* день|заболел|умер|грустн|отчислил")
-REACT_ASK = re.compile(r"(?:как|что) (?:бы )?(?:ты )?(?:\w+ )?(?:поддерж\w*|утешил\w*|утешишь|ответишь|ответил бы|скажешь|сказал бы|напишешь|написал бы|отреагируешь|реагируешь|ответил)|поддержи|утешь")
+REACT_ASK = re.compile(r"(?:как|что) .{0,25}?(?:поддерж\w*|утешил\w*|утешишь|ответишь|ответил бы|скажешь|сказал бы|напишешь|написал бы|отреагируешь|реагируешь|ответил)|поддержи|утешь")
 # People of the legend and how a short follow-up refers to them.
 REFERENTS = (
     (r"сестр|айгерим|айк", {"ей": "сестре", "она": "сестра", "ее": "сестру", "нее": "неё"}),
@@ -2897,6 +2897,14 @@ class Session:
         stems = {w[:5] for w in re.findall(r"[а-яё]{4,}", claim)} - {"говор", "сказа", "назва", "напис", "расск", "опиши", "упомя", "минут", "тольк", "буква", "сейча", "значи", "утром", "вчера", "потом", "сегод", "тогда", "этого", "такое"}
         hits = sum(st in recent for st in stems)
         from_legend = False
+        if quoted_ and not any(x in recent for x in quoted_):
+            # A quote he never said is not confirmed by the legend.
+            text = display_text("Не, я вроде такого не писал) Может, перепутал с кем-то из соседних ширм.")
+            if text and standalone(text):
+                self.last_route, self.last_source = "own-words", None
+                self.turns.append((question, text))
+                self.history.append((question, text))
+                return text
         if stems and hits < max(1, (len(stems) + 1) // 2):
             # Not said in this talk, but true about him: confirm instead of denying.
             from . import profile as profile_
