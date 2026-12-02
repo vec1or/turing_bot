@@ -132,7 +132,15 @@ SELF_DODGES = (
     "Да как-то не задумывался, если честно. Сходу и не скажу.",
     "Сходу не соображу, честно.",
     "Ну не знаю, надо подумать. Особо нечего рассказать.",
+    "Хм, вот так сразу и не соображу.",
+    "Да у меня тут нет одного ответа, по-разному бывает.",
+    "Слушай, не помню уже, честно.",
+    "Даже не знаю, как ответить, чтобы не соврать.",
+    "Ой, сложно. Никогда об этом всерьёз не думал.",
+    "Хм, а вот тут я сам не уверен.",
 )
+# Dodges that fit a fact you could look up, but sound odd about your own life («погуглю», «на паре не проходили»).
+KNOWLEDGE_DODGE = re.compile(r"погугл|загуглил|слышал про такое|на паре|телефон|в рюкзаке|не моя тема|умничать|в этом не разбираюсь|Ерлан бы")
 OPENINGS = ("Хм.", "Ой.", "Слушай,", "Честно,", "Ну", "Блин,", "Ммм.", "Эх,", "Так,", "Если честно,", "Вот тут")
 ENDINGS = ("не знаю.", "сложно сказать.", "без понятия.", "не могу сказать.", "пропущу.", "тут я пас.", "даже не думал.")
 
@@ -334,7 +342,9 @@ class Abstentions:
             topical.extend(("Не, нету. А надо, что ли)", "Не, такого у меня нет.", "Не, такого нет."))
         if not topical and re.search(r"\b(?:ты|тебя|тебе|тобой|твой|твоя|твое|твои|твоего|твоей)\b", normalized):
             topical.extend(SELF_DODGES)
-        pool = [p for p in topical if p not in self.seen] or [p for p in FALLBACKS if p not in self.seen]
+        personal_ = re.search(r"\b(?:ты|тебя|тебе|тобой|твой|твоя|твое|твои|твоего|твоей|у тебя)\b|\b\w+(?:ешь|ишь|ешься|ишься)\b", normalized)
+        fallbacks_ = [p for p in FALLBACKS if not (personal_ and KNOWLEDGE_DODGE.search(p))] or list(FALLBACKS)
+        pool = [p for p in topical if p not in self.seen] or [p for p in fallbacks_ if p not in self.seen] or [p for p in SELF_DODGES if p not in self.seen]
         if not pool:
             pool = [(a+" "+(b.capitalize() if a.endswith(".") else b)) for a in OPENINGS for b in ENDINGS if (a+" "+(b.capitalize() if a.endswith(".") else b)) not in self.seen]
         if not pool:
