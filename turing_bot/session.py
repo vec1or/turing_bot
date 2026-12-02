@@ -3292,6 +3292,11 @@ class Session:
     def _retrieve(self, question, threshold):
         if self.retrieval is None:
             return None
+        # Strangers' replies about their own body, family or job contradict the legend.
+        q_ = question.casefold().replace("ё", "е")
+        if re.search(r"\b(?:ты|тебя|тебе|у тебя|твой|твоя|твое|твои)\b", q_) and re.search(
+                r"волос|глаз|рост\b|вес\w*\b|весишь|очк|тату|шрам|машин|машина|жена|муж\b|дет[иья]|ребен|работ\w*\b|професси|зарплат|живешь|родил|возраст|лет\b|пирсинг|борода|усы|национальн|религи|вер[уи]ешь", q_):
+            return None
         # Spectators' questions are mostly independent; the previous reply is
         # context only for a short follow-up such as «А почему?».
         follow = len(question.split()) <= 5 and re.match(r"^(?:а|и|но|ну|так|почему|зачем|серьезно|серьёзно|правда)\b", question.strip(), re.I)

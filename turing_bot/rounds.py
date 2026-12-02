@@ -205,6 +205,8 @@ class Abstentions:
             if expr.search(normalized.strip()):
                 topical.extend(replies)
                 break
+        if not topical and re.match(r"^(?:а |ну )?у тебя (?:\w+ )?есть\b", normalized.strip()):
+            topical.extend(("Не, нету. А надо, что ли)", "Нет, обхожусь как-то.", "Не, такого нет."))
         if not topical and re.search(r"\b(?:ты|тебя|тебе|тобой|твой|твоя|твое|твои|твоего|твоей)\b", normalized):
             topical.extend(SELF_DODGES)
         pool = [p for p in topical if p not in self.seen] or [p for p in FALLBACKS if p not in self.seen]
