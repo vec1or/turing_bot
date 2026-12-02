@@ -48,6 +48,14 @@ class FinalDayTests(unittest.TestCase):
                 reply = session.answer(question).casefold()
                 self.assertNotRegex(reply, r"\bя (?!не )(?:\w+ )?(?:программа|бот|нейросеть|ии|робот)\b|от лица студента|вне игры я")
 
+    def test_spectator_correcting_own_words_is_not_denied(self):
+        from turing_bot.session import Session
+        session = Session()
+        session.answer("Я говорил, что я из Шымкента. А ты откуда?")
+        reply = session.answer("Я же сказал Шымкент, ты слышал вообще?")
+        self.assertNotRegex(reply.casefold(), r"путаешь|не говорил|что не так")
+        self.assertLessEqual(len(reply), 300)
+
     def test_general_questions_are_not_hijacked(self):
         for question in ("почему летом жарко", "кто ректор Назарбаев Университета",
                          "какой номер у скорой помощи", "как докажешь теорему Пифагора"):

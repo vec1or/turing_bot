@@ -33,6 +33,8 @@ from . import goal_plan, reactions, tips, travel
 from .rounds import Abstentions, clean, focal_question, requested_format, short_operation, standalone
 
 MAX_CHARS = 300
+# The spectator points at his own previous words, not at the student's.
+OWN_WORDS = re.compile(r"\bя (?:же |ведь |тебе )?(?:сказал\w*|говорил\w*|написал\w*|спрашивал\w*|спросил\w*|имел\w* в виду|про \w+ спрашивал\w*)\b|\bя (?:же )?про (?!себя)\w{3,}(?: \w+)? (?:спрашивал|говорил|писал)")
 # (topic of the previous answer, follow-up question, reply) for short chains inside a round.
 CHAIN_FOLLOW_UPS = tuple((re.compile(a), re.compile(q), r) for a, q, r in (
     (r"гитар", r"^(?:а )?кто (?:\w+ )?(?:тебя )?(?:этому )?(?:научил|учил)", "Сам, по ютубу. Три аккорда выучил, дальше дело техники)"),
@@ -434,7 +436,14 @@ class Session:
         combined = self._two_parts(question)
         if combined:
             return combined
+        own_words = OWN_WORDS.search(question.casefold().replace("ё", "е"))
+        if own_words and self.turns:
+            fixed = self._after_own_correction(question)
+            if fixed:
+                return fixed
         for route, candidate, source in self._candidates(question):
+            if own_words and route != "fallback" and re.search(r"путаешь|перепутал|не говорил|не писал|что не так", candidate or "", re.I):
+                continue
             # The final fallback is already a complete, language-checked utterance.
             # Always keep an answer available even for impossible format demands.
             if route!="fallback":
@@ -451,7 +460,7 @@ class Session:
                     words = lambda t: {w for w in re.findall(r"[а-яё]{4,}", t.casefold())}
                     a, b = words(earlier_q), words(question)
                     stems = {w[:5] for w in b}
-                    reasked = re.search(r"напомни|еще раз|ещё раз|говорил|забыл|зовут|звали", question, re.I) or any(st in reply.casefold() for st in stems if len(st) >= 4)
+                    reasked = re.search(r"напомни|еще раз|ещё раз|повтори|забыл|зовут|звали", question, re.I)
                     if a and b and len(a & b) / min(len(a), len(b)) < 0.5 and not reasked:
                         continue
                 if reply in said and route != "recall":
@@ -1898,7 +1907,7 @@ class Session:
                 yield "profile", "В смысле проиграл) Я ничего не ставил. Но человек я, если что.", None
             cpx_ = re.search(r"я (?:же )?про (\w{4,}) (?:\w+ )?спрашивал|я (?:же )?про (\w{4,}) (?:\w+ )?спросил", ql)
             if cpx_ and ((cpx_[1] or cpx_[2])[:4] in last_a.casefold() or ((cpx_[1] or cpx_[2])[:4] in " ".join(q_ for q_, _ in list(self.history)[-3:]).casefold() and not re.search(r"(?:не|ни) (?:\w+ )?спрашивал", ql))):
-                yield "profile", f"Так я про {(cpx_[1] or cpx_[2])} и ответил) Что не так-то.", None
+                yield "profile", f"А, про {(cpx_[1] or cpx_[2])}. Сорян, не так понял)", None
             if re.search(r"на первую пару постоянно опаздываю", last_a.casefold()) and re.search(r"что потом|и что", ql):
                 yield "follow-up", "Препод поворчал и пустил, как обычно.", None
             if "матан на первом курсе завалил" in last_a.casefold() and re.search(r"что потом|и что", ql):
@@ -2764,6 +2773,36 @@ class Session:
             if route in PRECISE and candidate and standalone(candidate):
                 return candidate
         return None
+
+    def _after_own_correction(self, question):
+        """«Я сказал чек, а не телефон»: admit the slip and answer the earlier question again."""
+        said = {a for _, a in self.history}
+        earlier = [q_ for q_, _ in list(self.turns)[-3:] if not OWN_WORDS.search(q_.casefold().replace("ё", "е"))]
+        target = earlier[-1] if earlier else None
+        word = re.search(r"\bя (?:же |ведь )?(?:сказал|написал|говорил|имел в виду|про)\s+[«\"]?([а-яё-]{3,})", question.casefold().replace("ё", "е"))
+        reply = None
+        if target:
+            for route_, cand_, _ in self._candidates(target):
+                if route_ in ("fallback", "retrieval") or not cand_:
+                    continue
+                cand_ = display_text(cand_)
+                if cand_ and standalone(cand_) and cand_ not in said and not re.search(r"путаешь|не говорил|что не так", cand_, re.I):
+                    if word and re.search(r"телефон|кошел|ключ|паспорт|документ", cand_, re.I) and word[1] not in cand_.casefold():
+                        continue
+                    reply = cand_
+                    break
+        if reply:
+            text = display_text(f"А, понял, это я не так прочитал, извини) {reply}")
+        elif word:
+            text = display_text(f"А, {word[1]}, понял) Не так прочитал сначала, извини.")
+        else:
+            text = display_text("А, понял, это я не так прочитал, извини) Спроси ещё раз, нормально отвечу.")
+        if not text or len(text) > MAX_CHARS or not standalone(text):
+            return None
+        self.last_route, self.last_source = "clarify", None
+        self.turns.append((question, text))
+        self.history.append((question, text))
+        return text
 
     def _two_parts(self, question):
         """Answer «X и Y?» questions part by part, as a person would."""
