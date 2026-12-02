@@ -48,7 +48,7 @@ REFERENTS = (
     (r"рюкзак", {"нем": "рюкзаке", "него": "рюкзака", "он": "рюкзак", "его": "рюкзак"}),
 )
 # The spectator points at the student's own earlier words.
-BOT_WORDS = re.compile(r"\bпочему [«\"]|\bты (?:же |сам |ведь |только что |буквально |минуту назад |сейчас )*(?:сказал|говорил|назвал|написал|рассказал|описал|упомянул)\w*\b|\bбуквально минуту назад\b|\b(?:что значит|в смысле) [«\"]")
+BOT_WORDS = re.compile(r"\bпочему [«\"]|(?<!бы )\bты (?:же |сам |ведь |только что |буквально |минуту назад |сейчас )*(?:сказал|говорил|назвал|написал|рассказал|описал|упомянул)\w*\b|\bбуквально минуту назад\b|\b(?:что значит|в смысле) [«\"]")
 # The spectator points at his own previous words, not at the student's.
 OWN_WORDS = re.compile(r"\bя (?:же |ведь |тебе )?(?:сказал\w*|говорил\w*|написал\w*|спрашивал\w*|спросил\w*|имел\w* в виду|про \w+ спрашивал\w*)\b|\bя (?:же )?про (?!себя)\w{3,}(?: \w+)? (?:спрашивал|говорил|писал)")
 # (topic of the previous answer, follow-up question, reply) for short chains inside a round.
@@ -3560,6 +3560,9 @@ class Session:
         if self.last_retrieval is None or self.last_retrieval[0] != question:
             self.last_retrieval = (question, self.retrieval.propose(question, previous, seen))
         found = self.last_retrieval[1]
+        # A stranger's «Потому что …» answers some other «почему», never an open question about you.
+        if found and re.match(r"^\s*потому что\b", found[0], re.I) and not re.search(r"\b(?:почему|зачем|отчего)\b", q_[:40]):
+            return None
         if found and found[1] >= threshold and found[2]["dense"] >= RETRIEVAL_MIN_DENSE and not self._echoes(question, found[0]):
             return found[0]
         return None

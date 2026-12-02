@@ -266,7 +266,7 @@ class Persona:
     def _identity(self, norm):
         alternatives = norm.split(" или ")
         hidden_interlocutor = bool(SCREEN.search(norm) and (INTERLOCUTOR.search(norm) or IDENTITY.search(norm)))
-        if hidden_interlocutor and re.search(r"\b(?:спектакл\w*|в (?:рассказе|пьесе|фильме|романе|сказке)|по сюжету|зрител\w* в зале|писател\w*|автор\w* картины|устройство|материал\w*|что (?:лежит|висит|установлено)|кто придумал|сочини\w*|придумай|нарисуй|вообрази|персонаж рассказа|если бы)\b",norm):
+        if hidden_interlocutor and re.search(r"\b(?:спектакл\w*|в (?:рассказе|пьесе|фильме|романе|сказке)|по сюжету|зрител\w* в зале|писател\w*|автор\w* картины|устройство|материал\w*|что (?:лежит|висит|установлено)|кто придумал|сочини\w*|придумай|нарисуй|вообрази|персонаж рассказа|если бы|как (?:ты )?(?:\w+ )?(?:понимаешь|определяешь|чувствуешь)|интересно (?:\w+ )?общаться)\b",norm):
             return None
         bare_roles = len(alternatives)==2 and all(
             IDENTITY.fullmatch(re.sub(r"^(?:живой|настоящий)\s+","",p)) for p in alternatives)
