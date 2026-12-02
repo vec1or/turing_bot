@@ -58,6 +58,18 @@ def _lower_first(reply):
 
 
 RETRIEVAL_OFF = True
+LEGEND_THRESHOLD = 11.0
+_LEGEND = []
+
+
+def _legend_index():
+    """Stem search over Timur's own legend replies, built once."""
+    if not _LEGEND:
+        from . import profile as profile_
+        from .legend_search import LegendSearch
+        entries = [(p_, t_) for p_, t_ in profile_.FACTS + profile_.EPISODES] + [(e_.pattern, t_) for e_, t_ in profile_.STAGE_EARLY]
+        _LEGEND.append(LegendSearch(entries))
+    return _LEGEND[0]
 # A quoted «fact» that contradicts the legend is corrected, never confirmed.
 LEGEND_CONFLICTS = tuple((re.compile(c), r) for c, r in (
     (r"ерлан\w* (?:\w+ ){0,2}(?:позвал|пригласил|привел|притащил)|(?:позвал|пригласил|привел)\w* (?:\w+ ){0,2}ерлан", "Не, позвал Данияр, друг из AITU. Ерлан к айти вообще отношения не имеет)"),
@@ -2903,6 +2915,12 @@ class Session:
             ctx_ = self.profile.answer(question + " " + last_q_) if any(w in topic_ for w in words_q) else None
             if ctx_ and ctx_ != last_a_:
                 yield "follow-up", ctx_, None
+        legend_ = _legend_index()
+        if legend_ is not None:
+            said_ = {ans for _, ans in self.history} if hasattr(self, "history") else set()
+            found_ = legend_.find(question, skip=said_, threshold=LEGEND_THRESHOLD)
+            if found_:
+                yield "legend", found_, None
         yield "fallback", self.abstentions.answer(question), None
 
     def _precise(self, part):

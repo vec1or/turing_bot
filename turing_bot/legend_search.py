@@ -1,0 +1,60 @@
+"""Find an answer from Timur's own legend by shared word stems.
+
+The regex facts are exact but narrow: «В каком возрасте жениться?» misses a fact written for
+«когда женишься». This index treats every legend reply (and the words of its pattern) as a
+small document and picks the one sharing the rarest stems with the question. Only legend
+texts are returned, so nothing foreign can leak in.
+"""
+import math
+import re
+
+STOP = set("""
+тебя тебе твой твоя твое твои твоего твоей твоим тобой меня мене мной свой своя свои
+какой какая какое какие каком какую сколько когда почему зачем где куда откуда кто что чего чем
+есть было была были будет будешь буду быть есть если или вообще сейчас очень просто лучше
+часто иногда всегда никогда много мало можно нужно надо тоже также ещё еще уже вот этот эта
+это эти того тому этом этой знаешь думаешь хочешь можешь любишь нравится нравятся считаешь
+слушай скажи расскажи интересно наверное правда реально вообще только даже ладно давай
+которые который которая потому чтобы будто разве вроде кстати после перед через между
+делаешь делал сделал сделать бывает было обычно самый самая самое лучший любимый любимая
+хотел хотела хотелось этого больше больший всех всего нибудь кому-нибудь кому жить живешь вечером вечер
+""".split())
+
+
+def _stems(text):
+    words = re.findall(r"[а-яёa-z]{4,}", text.casefold().replace("ё", "е"))
+    return {w[:5] for w in words if w not in STOP}
+
+
+class LegendSearch:
+    def __init__(self, entries):
+        """entries: iterable of (pattern_text, reply)."""
+        self.docs = []
+        df = {}
+        for pattern, reply in entries:
+            keys = _stems(re.sub(r"\\[a-zA-Z]|\(\?[:!=<]|[^\w\s-]", " ", pattern)) | _stems(reply)
+            if not keys or "?" in reply:
+                continue
+            self.docs.append((reply, keys, _stems(pattern)))
+            for k in keys:
+                df[k] = df.get(k, 0) + 1
+        n = max(1, len(self.docs))
+        self.idf = {k: math.log(n / c) for k, c in df.items()}
+
+    def find(self, question, skip=(), threshold=7.0):
+        q = _stems(question)
+        if not q:
+            return None
+        best, best_score = None, 0.0
+        for reply, keys, pkeys in self.docs:
+            if reply in skip:
+                continue
+            shared = q & keys
+            # Two shared stems, at least one of them from what the fact is about, or it is a coincidence.
+            if len(shared) < 2 or not (shared & pkeys):
+                continue
+            # A stem from the pattern (what the fact answers) counts more than one from the reply text.
+            score = sum(self.idf.get(k, 0) * (1.5 if k in pkeys else 1.0) for k in shared)
+            if score > best_score:
+                best, best_score = reply, score
+        return best if best_score >= threshold else None
