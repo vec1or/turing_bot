@@ -33,6 +33,10 @@ from . import goal_plan, reactions, tips, travel
 from .rounds import Abstentions, clean, focal_question, requested_format, short_operation, standalone
 
 MAX_CHARS = 300
+# Reported news and how a friend reacts to it.
+GOOD_NEWS = re.compile(r"взяли|поступил|сдал\w*\b(?! не)|выиграл|повысили|получилось|женит|выхожу замуж|купил\w* (?:машин|квартир)|хорош\w* новост")
+BAD_NEWS = re.compile(r"уволил|выгнал|завалил|не сдал|бросил\w*|расстал|ужасн\w* день|плох\w* день|заболел|умер|грустн|отчислил")
+REACT_ASK = re.compile(r"(?:как|что) (?:бы )?(?:ты )?(?:\w+ )?(?:поддерж\w*|утешил\w*|утешишь|ответишь|ответил бы|скажешь|сказал бы|напишешь|написал бы|отреагируешь|реагируешь|ответил)|поддержи|утешь")
 # People of the legend and how a short follow-up refers to them.
 REFERENTS = (
     (r"сестр|айгерим|айк", {"ей": "сестре", "она": "сестра", "ее": "сестру", "нее": "неё"}),
@@ -44,7 +48,7 @@ REFERENTS = (
     (r"рюкзак", {"нем": "рюкзаке", "него": "рюкзака", "он": "рюкзак", "его": "рюкзак"}),
 )
 # The spectator points at the student's own earlier words.
-BOT_WORDS = re.compile(r"\bты (?:же |сам |ведь |только что |буквально |минуту назад |сейчас )*(?:сказал|говорил|назвал|написал|рассказал|описал|упомянул)\w*\b|\bбуквально минуту назад\b|\b(?:что значит|в смысле) [«\"]")
+BOT_WORDS = re.compile(r"\bпочему [«\"]|\bты (?:же |сам |ведь |только что |буквально |минуту назад |сейчас )*(?:сказал|говорил|назвал|написал|рассказал|описал|упомянул)\w*\b|\bбуквально минуту назад\b|\b(?:что значит|в смысле) [«\"]")
 # The spectator points at his own previous words, not at the student's.
 OWN_WORDS = re.compile(r"\bя (?:же |ведь |тебе )?(?:сказал\w*|говорил\w*|написал\w*|спрашивал\w*|спросил\w*|имел\w* в виду|про \w+ спрашивал\w*)\b|\bя (?:же )?про (?!себя)\w{3,}(?: \w+)? (?:спрашивал|говорил|писал)")
 # (topic of the previous answer, follow-up question, reply) for short chains inside a round.
@@ -494,6 +498,9 @@ class Session:
         combined = self._two_parts(question)
         if combined:
             return combined
+        reacted = self._react_to_news(question)
+        if reacted:
+            return reacted
         own_words = OWN_WORDS.search(question.casefold().replace("ё", "е"))
         if not own_words and self.turns and BOT_WORDS.search(question.casefold().replace("ё", "е")):
             quoted = self._after_quoted_words(question)
@@ -2853,6 +2860,32 @@ class Session:
                 return candidate
         return None
 
+    def _react_to_news(self, question):
+        """Good or bad news, here or in the previous line, sets the tone of the reaction."""
+        q = question.casefold().replace("ё", "е")
+        if not REACT_ASK.search(q):
+            return None
+        prev = list(self.turns)[-1][0].casefold().replace("ё", "е") if self.turns else ""
+        here_bad, here_good = BAD_NEWS.search(q), GOOD_NEWS.search(q)
+        bad = here_bad or (not here_good and BAD_NEWS.search(prev))
+        good = here_good or (not here_bad and GOOD_NEWS.search(prev))
+        habitual = re.search(r"\bобычно\b|\bкак ты (?:\w+ )?реагируешь\b", q)
+        if bad:
+            text = ("Сначала просто выслушаю, без советов. Потом предложу встретиться и отвлечься." if habitual else
+                    "«Блин, сочувствую. Давай встретимся, расскажешь, как было. Я рядом».")
+        elif good:
+            text = ("Радуюсь вместе, пишу что-то типа «красава, поздравляю». И зову отметить." if habitual else
+                    "«Красава! Реально рад за тебя, надо отметить».")
+        else:
+            return None
+        said = {a for _, a in self.history}
+        if text in said:
+            text = "«Слушай, я с тобой, если что — звони в любое время»." if bad else "«Ну ты монстр! Поздравляю от души»."
+        self.last_route, self.last_source = "news", None
+        self.turns.append((question, text))
+        self.history.append((question, text))
+        return text
+
     def _after_quoted_words(self, question):
         """«Ты же сказал, что ездишь этим путём. Долго идти?» — confirm, then answer the new part."""
         recent = " ".join(a for _, a in list(self.turns)[-3:]).casefold().replace("ё", "е")
@@ -2906,7 +2939,9 @@ class Session:
                 if cand_ and standalone(cand_) and cand_ not in said and not re.search(r"путаешь|не говорил|не писал|я же уже", cand_, re.I):
                     reply = cand_
                     break
-        if not reply and re.search(r"(?:что значит|в смысле) [«\"]", q):
+        if re.search(r"\bпочему [«\"]", q) and quoted_ and any(x in recent for x in quoted_):
+            text = display_text("Да, это я криво ответил, извини) Конечно, я бы по-другому сказал.")
+        elif not reply and re.search(r"(?:что значит|в смысле) [«\"]", q):
             text = display_text("Ну это я так, по-разговорному сказал. Смысл простой, не цепляйся к словам)")
         else:
             yes = "Ну да)" if from_legend else "Да, говорил)"
