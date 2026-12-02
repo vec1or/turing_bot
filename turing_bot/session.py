@@ -2891,6 +2891,14 @@ class Session:
             if re.search(r"пришл|сдал|получил|купил|классно|круто|рада|рад\b|наконец|ура", qf_):
                 yield "fallback", "О, класс) Рад за тебя.", None
             yield "fallback", "Понял) Ну рассказывай дальше.", None
+        if self.turns and len(question.split()) <= 7:
+            # «Ты катался? / Внутри что-то есть? / Ты в это веришь?» right after an answer on that topic.
+            last_q_, last_a_ = list(self.turns)[-1]
+            ctx_ = self.profile.answer(question + " " + last_q_)
+            if ctx_ and ctx_ == last_a_:
+                yield "follow-up", "Ну да, как и говорил) " + re.split(r"(?<=[.!])\s", last_a_)[-1], None
+            elif ctx_:
+                yield "follow-up", ctx_, None
         yield "fallback", self.abstentions.answer(question), None
 
     def _precise(self, part):

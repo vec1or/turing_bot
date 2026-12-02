@@ -117,6 +117,8 @@ FOREIGN_LIFE = re.compile(r"\bя (?:\w+ )?(?:врач|учитель|юрист|
 RUSSIAN = re.compile(r"\bрф\b|\bкрым\w*|\bвк\b|вконтакт|\bомск\w*|\bтомск\w*|\bкремл\w*|\bростов\w*|сбербанк|\bсбер\b|краснодар|\bсибир\w*|гибдд|\bгаи\b|подмосков|замкадыш|\bсочи\b|\bегэ\b|\bогэ\b|\bгиа\b|\bурал\b|\bурале\b|за урал|челябинск|ленинград|пят[её]рочк|\bуфа\b|госуслуг|электричк|\bмкад\b|красноярск|новосибирск|екатеринбург|нижн\w* новгород|\bсамар[аеуы]\b|волгоград|воронеж|\bказан[ьи]\b|\bдума\b|госдум|губернатор|\bмэр\w*\b|\bрубл\w*", re.I)
 # Swearing in any form: the organizers forbid it, and one such line ends the round.
 MAT = re.compile(r"\b(?:\w{0,4}ху[йеёияю]|\w{0,4}пизд|\w{0,4}пезд|(?:за|на|у|вы|от|до|по|при|раз|съ|въ|подъ|долбо)?[её]б(?:а[лнтшк]|у[тчн]|ну|л[аоия]|[её][тшм]|и[тш]|ло)|бля|\w{0,3}муд[аои]к|залуп|гандон|шлюх|сук[аиу]\b|сучк|нахер|похер|\w{0,2}хер(?:\b|н|е[лн])|жоп|\w{0,3}сра[лн]|говн|дерьм|пидор|пидр)", re.I)
+# Forum and comment-section talk gives the source away.
+FORUM = re.compile(r"выше писал|ниже писал|коммент|\bрб\b|беларус|украин|кировск|бугульм|форум|топик|автор вопроса|в теме\b|плюсан|лайкн|репост|модер|отписал|ответивш|вопрошающ|\bжители\b|женщин\w* нужн|нужна (?:одна )?женщина", re.I)
 # Politicians and public figures never come from strangers' lines.
 POLITICS = re.compile(r"кадыров|путин|зеленск|токаев|назарбаев|лукашенк|трамп|байден|навальн|шойгу|медведев|лавров|сталин|гитлер|ленин", re.I)
 # Driving and owning a car contradict a 19-year-old student without one.
@@ -236,6 +238,7 @@ class Retrieval:
                  and not MAT.search(self.replies[i])
                  and not CAR.search(self.replies[i])
                  and not POLITICS.search(self.replies[i])
+                 and not FORUM.search(self.replies[i])
                  and not re.match(r"\s*[.,;:!)\-]", self.replies[i])
                  and not re.search(r"мой лучший друг\s*-?\s*это я|не было возможности съездить", self.replies[i], re.I)
                  and not FOREIGN_LIFE.search(self.replies[i])
