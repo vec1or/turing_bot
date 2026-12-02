@@ -18,6 +18,14 @@ class FinalDayTests(unittest.TestCase):
         replies += [r for _, _, r in CHAIN_FOLLOW_UPS]
         self.assertEqual([t for t in replies if "?" in t], [])
 
+    def test_replies_survive_session_filters(self):
+        from turing_bot.rounds import standalone
+        from turing_bot.session import MAX_CHARS, display_text
+        replies = [t for _, t in profile.FACTS + profile.EPISODES + profile.STAGE_EARLY]
+        replies += [r for _, _, r in CHAIN_FOLLOW_UPS] + list(profile.DENIALS)
+        dropped = [t for t in replies if not standalone(t) or display_text(t) != t or len(t) > MAX_CHARS]
+        self.assertEqual(dropped, [])
+
     def test_stage_answers(self):
         cases = {
             "Я срочно бегу в аиту, напомни на каком этаже офис рег?": "втором",
