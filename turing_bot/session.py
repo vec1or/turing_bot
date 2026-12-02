@@ -49,10 +49,29 @@ REFERENTS = (
 )
 # The spectator points at the student's own earlier words.
 BOT_WORDS = re.compile(r"\bпочему [«\"]|(?<!бы )\bты (?:же |сам |ведь |только что |буквально |минуту назад |сейчас )*(?:сказал|говорил|назвал|написал|рассказал|описал|упомянул)\w*\b|\bбуквально минуту назад\b|\b(?:что значит|в смысле) [«\"]")
+PROPER_START = re.compile(r"[«]?(?:Ерлан|Данияр|Айгерим|Айка|Тимур|Барсик|Сауле|Гульмира|Серик|Асель|Аружан|Жанар|Астан|Караганд|Алмат|Шымкент|Скриптонит|Япони|Головкин|Ггг|Мег|Хан|Каспи|Халык|Есил|Байтерек|Нур|ЕНУ|МВЦ|EXPO|ЭКСПО|AITU|IT-|LRT|SQL|[A-Z])")
+
+
+def _lower_first(reply):
+    """Lower the first letter after «Как и говорил,», but never in a name."""
+    return reply if PROPER_START.match(reply) else reply[:1].lower() + reply[1:]
+
+
+# A quoted «fact» that contradicts the legend is corrected, never confirmed.
+LEGEND_CONFLICTS = tuple((re.compile(c), r) for c, r in (
+    (r"ерлан\w* (?:\w+ ){0,2}(?:позвал|пригласил|привел|притащил)|(?:позвал|пригласил|привел)\w* (?:\w+ ){0,2}ерлан", "Не, позвал Данияр, друг из AITU. Ерлан к айти вообще отношения не имеет)"),
+    (r"(?:в общаг\w*|общаг\w*) (?:\w+ ){0,2}(?:живешь|живете|живем|живу)|(?:живешь|живете|живем|живу) (?:\w+ ){0,2}(?:в )?общаг", "Не, мы не в общаге, с Ерланом комнату снимаем. В общагу мест не дали."),
+    (r"ерлан\w* (?:\w+ ){0,2}(?:айтишник|программист|в aitu|в аиту|в ену|на айти|учится со мной|одногруппник)", "Не, Ерлан не айтишник, он в колледже на автомеханика. Айтишник у нас Данияр."),
+    (r"данияр\w* (?:\w+ ){0,2}(?:в ену|из ену|сосед|живет со мной|со школы|одноклассник)", "Не, Данияр в AITU учится, мы с первого курса дружим. Живу я с Ерланом, он со школы."),
+    (r"(?:ты|сам) (?:\w+ ){0,2}(?:из аиту|из aitu|в аиту учишься|в aitu учишься)|учишься в (?:аиту|aitu)", "Не, я с ЕНУ, информационные системы. В AITU Данияр учится."),
+    (r"(?:у тебя|твоя|своя) (?:\w+ ){0,2}машин|(?:ездишь|водишь) (?:\w+ ){0,2}(?:на )?машин", "Не, машины у меня нет. На автобусе езжу, иногда такси."),
+    (r"(?:ты|сам) (?:\w+ ){0,2}(?:из алматы|из шымкента|из астаны|родился в астане)", "Не, я из Караганды. В Астану учиться приехал."),
+))
 # The spectator points at his own previous words, not at the student's.
 OWN_WORDS = re.compile(r"\bя (?:же |ведь |тебе )?(?:сказал\w*|говорил\w*|написал\w*|спрашивал\w*|спросил\w*|имел\w* в виду|про \w+ спрашивал\w*)\b|\bя (?:же )?про (?!себя)\w{3,}(?: \w+)? (?:спрашивал|говорил|писал)")
 # (topic of the previous answer, follow-up question, reply) for short chains inside a round.
 CHAIN_FOLLOW_UPS = tuple((re.compile(a), re.compile(q), r) for a, q, r in (
+    (r"карагандинск|земляк", r"(?:из караганды|земляк|как и ты|тоже (?:\w+ )?караганд)", "Ага, земляк) У нас в Караганде за его бои вся семья болеет."),
     (r"гитар", r"^(?:а )?кто (?:\w+ )?(?:тебя )?(?:этому )?(?:научил|учил)", "Сам, по ютубу. Три аккорда выучил, дальше дело техники)"),
     (r"гитар|дот", r"сколько (?:\w+ )?времени|как часто", "Гитару минут 20 вечером, если не лень. Доту лучше не считать)"),
     (r"гитар|дот", r"(?:поможет|пригодится|полезно) .{0,20}(?:карьер|работ|жизни)|(?:карьер|работ)\w* .{0,15}(?:поможет|пригодится)", "Дота точно нет) Хотя командная работа и умение не сдаваться, может, и пригодятся."),
@@ -536,9 +555,7 @@ class Session:
                     reasked = re.search(r"напомни|еще раз|ещё раз|повтори|забыл|зовут|звали", question, re.I)
                     if a and b and len(a & b) / min(len(a), len(b)) < 0.5 and not reasked:
                         if route in ("profile", "persona") and backup is None and len(reply) <= MAX_CHARS - 20 and not reply.startswith("«"):
-                            first_ = re.match(r"[А-ЯЁA-Z][а-яёa-z]+", reply)
-                            keep_ = first_ and first_[0] in ("Ерлан", "Данияр", "Айгерим", "Тимур", "Барсик", "Астана", "Караганда", "Скриптонит", "Kaspi", "Python")
-                            backup = "Как и говорил, " + (reply if keep_ else reply[:1].lower() + reply[1:])
+                            backup = "Как и говорил, " + _lower_first(reply)
                         continue
                 if reply in said and route != "recall":
                     # A person does not repeat a whole sentence word for word.
@@ -548,9 +565,7 @@ class Session:
                     elif route == "explanation":
                         reply = display_text("Да по той же причине. " + re.split(r"(?<=[.!])\s", reply, maxsplit=1)[0])
                     elif route in ("profile", "persona", "travel", "tips", "reaction", "follow-up"):
-                        first_word = re.match(r"[«]?([А-ЯЁ][а-яё]+)", reply)
-                        keep = first_word and first_word[1] in ("Ерлан", "Барсик", "Тимур", "Айгерим", "Серик", "Скриптонит", "Астана", "Караганда", "Япония")
-                        reply = display_text("Я же уже говорил: " + (reply if keep else reply[:1].lower() + reply[1:]))
+                        reply = display_text("Я же уже говорил: " + _lower_first(reply))
                     else:
                         continue
                     if reply in said:
@@ -2897,6 +2912,15 @@ class Session:
         stems = {w[:5] for w in re.findall(r"[а-яё]{4,}", claim)} - {"говор", "сказа", "назва", "напис", "расск", "опиши", "упомя", "минут", "тольк", "буква", "сейча", "значи", "утром", "вчера", "потом", "сегод", "тогда", "этого", "такое"}
         hits = sum(st in recent for st in stems)
         from_legend = False
+        for claim_re, correction in LEGEND_CONFLICTS:
+            if claim_re.search(q) and not claim_re.search(recent):
+                # «Ты же сказал, что Ерлан тебя позвал?» — the legend says otherwise: correct it calmly.
+                text = display_text(correction)
+                if text and standalone(text):
+                    self.last_route, self.last_source = "own-words", None
+                    self.turns.append((question, text))
+                    self.history.append((question, text))
+                    return text
         if quoted_ and not any(x in recent for x in quoted_) and re.search(r"(?:знаешь|слышал\w*|что (?:это )?(?:значит|означает)|как переводится|перевод)", q) and not re.search(r"\bты (?:\w+ )?(?:сказал|говорил|написал|назвал|упомянул)|почему [«\"]", q):
             # «Знаешь, что значит «ауыр»?» asks about a word, not about his words.
             return None
