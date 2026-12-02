@@ -3643,13 +3643,11 @@ class Profile:
         joke = TWO_TOPIC_JOKE.search(norm)
         if joke:
             return f"Ладно, держи: «{joke[1].capitalize()} завтра, а я сегодня занят важным делом — смотрю на {joke[2]}». Не смешно, но жизненно)"
-        from .rounds import UTTERANCE, UTTERANCES
+        from .rounds import UTTERANCE, pick_utterance
         if UTTERANCE.search(norm) and not re.search(r"\b(?:бот|человек|программ)", norm):
-            for expr, line in UTTERANCES:
-                if re.search(expr, norm):
-                    if expr == "" and re.search(r"шутк|анекдот", norm):
-                        break
-                    return line
+            line = pick_utterance(norm, skip_jokes=True)
+            if line:
+                return line
         for expr, text in STAGE_EARLY:
             if expr.search(norm):
                 return text
