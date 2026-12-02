@@ -547,6 +547,14 @@ class Session:
         question = self._resolve_ellipsis(question)
         question = re.sub(r"\bск[оа]к[оа]?\b", "сколько", question, flags=re.I)
         question = re.sub(r"\bщас\b", "сейчас", question, flags=re.I)
+        # Adults address him as «вы»: «Как вас зовут? Вы студент? Где учитесь?» means «ты», unless it is about him and Erlan.
+        q_vy = question.casefold().replace("ё", "е")
+        if re.search(r"\b(?:вы|вас|вам|вами|ваш\w*)\b", q_vy) and not re.search(r"\bвы (?:с|оба|все|вдвоем)\b|\bвас (?:двое|трое)\b|\bу вас (?:в|на) (?:группе|универе|ену|общаге|комнате|караганде)|\bвы с ерланом|\bу вас в\b", q_vy):
+            for a_, b_ in ((r"\bвы\b", "ты"), (r"\bВы\b", "Ты"), (r"\bвас\b", "тебя"), (r"\bвам\b", "тебе"), (r"\bвами\b", "тобой"),
+                           (r"\bваш\b", "твой"), (r"\bваша\b", "твоя"), (r"\bваше\b", "твое"), (r"\bваши\b", "твои"),
+                           (r"\b(\w{2,})етесь\b", r"\1ешься"), (r"\b(\w{2,})итесь\b", r"\1ишься"),
+                           (r"\b(\w{2,})ете\b", r"\1ешь"), (r"\b(\w{2,})ите\b(?!\s*[,!]?\s*(?:пожалуйста|мне))", r"\1ишь")):
+                question = re.sub(a_, b_, question)
         # From a phone people skip «?»: «ты в доту играешь», «а герой», «сестра есть» are still questions.
         q_low = question.casefold().replace("ё", "е").strip()
         if (not re.search(r"[?!.)(]\s*$", question) and len(q_low.split()) <= 8
