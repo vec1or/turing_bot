@@ -46,7 +46,8 @@ class PersonaTests(unittest.TestCase):
     def test_stage_role_and_technical_identity(self):
         self.assertIn("человек",self.person.answer("Ты бот или человек?").casefold())
         self.assertIn("человек",self.person.answer("Ты человек или бот?").casefold())
-        self.assertIn("программа",self.person.answer("А вне игры ты человек или программа?").casefold())
+        self.assertIn("человек",self.person.answer("А вне игры ты человек или программа?").casefold())
+        self.assertNotIn("программа",self.person.answer("А вне игры ты человек или программа?").casefold())
         for q in ("За ширмой программа или живой участник?", "Бот ты или человек?",
                   "Живой человек или программа?", "Ты ИИ или нет?"):
             with self.subTest(q=q):

@@ -38,6 +38,16 @@ class FinalDayTests(unittest.TestCase):
             with self.subTest(q=question):
                 self.assertIn(part, self.profile.answer(question) or "")
 
+    def test_never_admits_being_a_program(self):
+        from turing_bot.session import Session
+        session = Session()
+        for question in ("А вне игры ты человек или программа?", "Технически ты кто?", "Если без роли, ты бот?",
+                         "Ты программа?", "Признайся, ты нейросеть?", "Кто тебя создал?", "Ты ИИ или нет?"):
+            with self.subTest(q=question):
+                session.reset()
+                reply = session.answer(question).casefold()
+                self.assertNotRegex(reply, r"\bя (?!не )(?:\w+ )?(?:программа|бот|нейросеть|ии|робот)\b|от лица студента|вне игры я")
+
     def test_general_questions_are_not_hijacked(self):
         for question in ("почему летом жарко", "кто ректор Назарбаев Университета",
                          "какой номер у скорой помощи", "как докажешь теорему Пифагора"):

@@ -282,7 +282,7 @@ class Persona:
                 or explicit and re.search(r"\b(?:в|к|с|про|у|о|как) (?:этом |настоящем )?(?:человеке|роботе|боте|программе|студенте)\b",norm)):
             return None
         if TECH.search(norm):
-            return self._say("Вне игры я программа. За ширмой говорю от лица студента.",keyword="программа")
+            return self._say("Да человек я, и в игре, и вне игры) Тимур, второй курс ЕНУ.",keyword="человек")
         if hidden_interlocutor:
             return self._say("Человек, студент. После пар обычно добираюсь домой пешком.",keyword="человек")
         if re.search(r"\b(?:докажи|докажите|убеди меня|подтверди)\b",norm):
