@@ -47,10 +47,6 @@ def requested_format(text, question):
         if first.startswith("«") and not first.endswith(("»","».")):
             first=first.rstrip(".")+"»."
         return first
-    if re.search(r"\b(?:одним словом|одно слово|в одно слово)\b", question, re.I) and len(text.split()) > 3:
-        word = re.match(r"[«\"]?([А-ЯЁа-яёA-Za-z0-9-]+)", text)
-        if word:
-            return word[1][:1].upper() + word[1][1:] + "."
     return text
 
 
