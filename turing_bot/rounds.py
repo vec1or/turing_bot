@@ -133,7 +133,7 @@ SELF_DODGES = (
     "Сходу не соображу, честно.",
     "Ну не знаю, надо подумать. Особо нечего рассказать.",
 )
-OPENINGS = ("Хм.", "Ой.", "Слушай,", "Честно,", "Ну", "Блин,", "Ммм.")
+OPENINGS = ("Хм.", "Ой.", "Слушай,", "Честно,", "Ну", "Блин,", "Ммм.", "Эх,", "Так,", "Если честно,", "Вот тут")
 ENDINGS = ("не знаю.", "сложно сказать.", "без понятия.", "не могу сказать.", "пропущу.", "тут я пас.", "даже не думал.")
 
 
@@ -337,10 +337,10 @@ class Abstentions:
         pool = [p for p in topical if p not in self.seen] or [p for p in FALLBACKS if p not in self.seen]
         if not pool:
             pool = [(a+" "+(b.capitalize() if a.endswith(".") else b)) for a in OPENINGS for b in ENDINGS if (a+" "+(b.capitalize() if a.endswith(".") else b)) not in self.seen]
-        if pool:
-            answer = pool[key % len(pool)]
-        else:
-            # Long-running operator sessions can exceed a normal stage round.
-            answer = f"У меня уже {len(self.seen)+1} вопросов за раунд, где я сомневаюсь. Этот тоже пропущу."
+        if not pool:
+            # A very long session used every dodge: start the rotation again rather than talk about «rounds».
+            self.seen.difference_update(FALLBACKS)
+            pool = [p for p in FALLBACKS if p not in self.seen] or list(FALLBACKS)
+        answer = pool[key % len(pool)]
         self.seen.add(answer)
         return answer
