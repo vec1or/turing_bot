@@ -33,6 +33,8 @@ from . import goal_plan, reactions, tips, travel
 from .rounds import Abstentions, clean, focal_question, requested_format, short_operation, standalone
 
 MAX_CHARS = 300
+# The spectator points at the student's own earlier words.
+BOT_WORDS = re.compile(r"\bты (?:же |сам |ведь |только что |буквально |минуту назад |сейчас )*(?:сказал|говорил|назвал|написал|рассказал|описал|упомянул)\w*\b|\bбуквально минуту назад\b|\b(?:что значит|в смысле) [«\"]")
 # The spectator points at his own previous words, not at the student's.
 OWN_WORDS = re.compile(r"\bя (?:же |ведь |тебе )?(?:сказал\w*|говорил\w*|написал\w*|спрашивал\w*|спросил\w*|имел\w* в виду|про \w+ спрашивал\w*)\b|\bя (?:же )?про (?!себя)\w{3,}(?: \w+)? (?:спрашивал|говорил|писал)")
 # (topic of the previous answer, follow-up question, reply) for short chains inside a round.
@@ -99,6 +101,7 @@ CHAIN_FOLLOW_UPS = tuple((re.compile(a), re.compile(q), r) for a, q, r in (
     (r"базы данных|базы для", r"(?:что|чем) (?:\w+ )?(?:именно|там)? ?(?:было )?(?:интересн|понравил|зашл)", "Делали базу для интернет-магазина, писали запросы. Когда всё сходится и выдаёт правильное — прям кайф."),
     (r"ерлан", r"(?:этот |твой |тот )*друг\w* .{0,25}(?:кто|учится|работает)|кто (?:\w+ )?(?:он|твой друг)\b", "Ерлан — друг со школы, из Караганды. Мы вместе комнату снимаем, он не айтишник, по выходным в доставке подрабатывает."),
     (r"данияр", r"(?:этот |твой |тот )*друг\w* .{0,25}(?:кто|учится|работает)|кто (?:\w+ )?(?:он|твой друг)\b", "Данияр — друг из AITU, на курс старше. Это он меня на фест позвал."),
+    (r"ерлан", r"где (?:\w+ )?познакомил|как (?:\w+ )?познакомил", "В школе, в Караганде, в седьмом классе. Он мне на контрольной списать дал, так и пошло."),
     (r"ерлан|друг|пацан|гречк|храп|маску", r"(?:что|чего) .{0,12}(?:подаришь|подарить|подарил)", "Наушники, наверное, его старые уже еле живые. Скинемся с пацанами."),
 ))
 MAX_INPUT = 4000
@@ -439,6 +442,10 @@ class Session:
         if combined:
             return combined
         own_words = OWN_WORDS.search(question.casefold().replace("ё", "е"))
+        if not own_words and self.turns and BOT_WORDS.search(question.casefold().replace("ё", "е")):
+            quoted = self._after_quoted_words(question)
+            if quoted:
+                return quoted
         if own_words and self.turns:
             fixed = self._after_own_correction(question)
             if fixed:
@@ -2775,6 +2782,36 @@ class Session:
             if route in PRECISE and candidate and standalone(candidate):
                 return candidate
         return None
+
+    def _after_quoted_words(self, question):
+        """«Ты же сказал, что ездишь этим путём. Долго идти?» — confirm, then answer the new part."""
+        recent = " ".join(a for _, a in list(self.turns)[-3:]).casefold().replace("ё", "е")
+        q = question.casefold().replace("ё", "е")
+        stems = {w[:5] for w in re.findall(r"[а-яё]{5,}", q)} - {"говор", "сказа", "назва", "напис", "расск", "опиши", "упомя", "минут", "только", "букв", "сейча", "значи"}
+        if not any(st in recent for st in stems):
+            return None
+        said = {a for _, a in self.history}
+        parts = [p_.strip() for p_ in re.split(r"(?<=[.!?])\s+", question) if p_.strip()]
+        rest = [p_ for p_ in parts if not BOT_WORDS.search(p_.casefold().replace("ё", "е"))]
+        reply = None
+        if rest:
+            for route_, cand_, _ in self._candidates(rest[-1]):
+                if route_ in ("fallback", "retrieval") or not cand_:
+                    continue
+                cand_ = display_text(cand_)
+                if cand_ and standalone(cand_) and cand_ not in said and not re.search(r"путаешь|не говорил|не писал|я же уже", cand_, re.I):
+                    reply = cand_
+                    break
+        if not reply and re.search(r"(?:что значит|в смысле) [«\"]", q):
+            text = display_text("Ну это я так, по-разговорному сказал. Смысл простой, не цепляйся к словам)")
+        else:
+            text = display_text(f"Да, говорил) {reply}" if reply else "Да, говорил) Ну это я так, к слову. Подробностей сейчас сходу не вспомню.")
+        if not text or len(text) > MAX_CHARS or not standalone(text):
+            return None
+        self.last_route, self.last_source = "own-words", None
+        self.turns.append((question, text))
+        self.history.append((question, text))
+        return text
 
     def _after_own_correction(self, question):
         """«Я сказал чек, а не телефон»: admit the slip and answer the earlier question again."""

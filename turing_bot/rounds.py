@@ -198,8 +198,31 @@ CHOICE_TAILS = (
     (r"горяч|тепл|холодн", "Горячий, конечно. Тёплый чай — это грустно."),
     (r"сахар", "Без сахара, привык уже. Сладкое лучше отдельно, к чаю."),
     (r"холод|зим|мороз|ветер", "Скорее первое. На морозе долго не постоишь."),
-    (r"", "Скорее первое, если честно. Так проще."),
 )
+
+
+def name_choice(normalized):
+    """«Кто встаёт первым — ты или Ерлан?» -> «Скорее Ерлан»: say the option, not «первое»."""
+    m = re.search(r"([а-яё«»\"' -]{1,60}?)\s+или\s+([а-яё«»\"' -]{1,60})", normalized)
+    if not m:
+        return None
+    def clean(part, tail):
+        words = [w for w in re.findall(r"[а-яё]+", part) if not re.search(r"(?:ешь|ишь|ёшь|ешься|ишься)$", w)]
+        words = [w for w in words if w not in {"ты", "вы", "а", "и", "но", "ну", "кто", "что", "как", "тебе", "обычно", "сам", "просто", "лучше", "больше", "чаще", "сначала", "сразу", "скорее"}]
+        words = words[-3:] if tail else words[:3]
+        return " ".join(words)
+    first, second = clean(m[1], True), clean(m[2], False)
+    names = {"ерлан": "Ерлан", "ерлана": "Ерлана", "данияр": "Данияр", "айгерим": "Айгерим", "барсик": "Барсик"}
+    first = " ".join(names.get(w, w) for w in first.split())
+    second = " ".join(names.get(w, w) for w in second.split())
+    if re.search(r"\bты\b", m[1].split()[-1] if m[1].split() else "") and second:
+        return f"Скорее {second}, если честно."
+    if first:
+        return f"Скорее {first}, если честно."
+    if second:
+        return f"Скорее {second}, если честно."
+    return None
+
 IMAGINED = (
     (r"подкол|подшут|постебал|приколол", "Написал бы что-нибудь в духе «ну-ну, верю как себе». Он поймёт)"),
     (r"шепн|шепот|шёпот", "Шепнул бы: «Я тоже ничего не понял, давай после пары у кого-нибудь спросим»."),
@@ -259,6 +282,10 @@ class Abstentions:
                     if re.search(expr, normalized):
                         topical.append(reply)
                         break
+                else:
+                    named = name_choice(normalized)
+                    if named:
+                        topical.append(named)
             if not topical:
                 for expr, reply in OWN_LIFE:
                     if re.search(expr, normalized):
@@ -272,7 +299,10 @@ class Abstentions:
                 topical.extend(replies)
                 break
         if not topical and re.search(r"\b(?:мам|пап|отц|отец|матер|мать|сестр|бабушк|дедушк|родител|ерлан|данияр)\w*", normalized):
-            topical.extend(("Хм, тут я за них не скажу, надо у них самих спросить)", "Сложно так сразу сказать, я не всё про них знаю)"))
+            one = re.search(r"\b(?:ерлан|данияр|мам|пап|отц|отец|матер|мать|сестр|бабушк|дедушк)\w*", normalized) and not re.search(r"родител", normalized)
+            topical.extend(("Хм, тут я за него не скажу, надо у него самого спросить)", "Сложно так сразу сказать, я не всё про него знаю)") if one and re.search(r"ерлан|данияр|пап|отц|отец|дедушк", normalized) else
+                           ("Хм, тут я за неё не скажу, надо у неё самой спросить)", "Сложно так сразу сказать, я не всё про неё знаю)") if one else
+                           ("Хм, тут я за них не скажу, надо у них самих спросить)", "Сложно так сразу сказать, я не всё про них знаю)"))
         if not topical and re.match(r"^(?:а |ну )?у тебя (?:\w+ )?есть\b", normalized.strip()):
             topical.extend(("Не, нету. А надо, что ли)", "Не, такого у меня нет.", "Не, такого нет."))
         if not topical and re.search(r"\b(?:ты|тебя|тебе|тобой|твой|твоя|твое|твои|твоего|твоей)\b", normalized):
