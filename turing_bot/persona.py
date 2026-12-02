@@ -12,6 +12,29 @@ def _norm(text):
     return " ".join(unicodedata.normalize("NFC", text).casefold().replace("ё", "е").split())
 
 
+_LAT = str.maketrans({"а":"a","б":"b","в":"v","г":"g","д":"d","е":"e","ё":"e","ж":"zh","з":"z","и":"i","й":"y","к":"k","л":"l","м":"m","н":"n","о":"o","п":"p","р":"r","с":"s","т":"t","у":"u","ф":"f","х":"h","ц":"ts","ч":"ch","ш":"sh","щ":"sch","ы":"y","э":"e","ю":"yu","я":"ya","ь":"","ъ":""})
+
+
+def _legend_choice(parts):
+    """Index of the only option the legend itself mentions, else None."""
+    from . import profile as profile_
+    legend = getattr(profile_, "_LEGEND_TEXT", None)
+    if legend is None:
+        legend = " ".join(t for _, t in profile_.FACTS + profile_.EPISODES + profile_.STAGE_EARLY).casefold().replace("ё", "е")
+        profile_._LEGEND_TEXT = legend
+    counts = []
+    for part in parts:
+        words = [w for w in re.findall(r"[а-яёa-z]{4,}", part.casefold().replace("ё", "е"))]
+        if not words:
+            return None
+        stem = words[0][:5]
+        counts.append(len(re.findall(r"\b" + re.escape(stem), legend)) + len(re.findall(r"\b" + re.escape(stem.translate(_LAT)), legend)))
+    best = max(range(len(counts)), key=counts.__getitem__)
+    rest = max([c for i, c in enumerate(counts) if i != best] or [0])
+    # Only a clear lead counts: the legend mentions it at least three times as often.
+    return best if counts[best] >= 3 and counts[best] >= 3 * rest else None
+
+
 @dataclass(frozen=True)
 class Taste:
     words: str
@@ -240,6 +263,11 @@ class Persona:
             return None
         ranked = [(_rank(part),i,part) for i,part in enumerate(parts)]
         (score, reason), index, selected = max(ranked,key=lambda item:item[0][0])
+        legend_pick = _legend_choice(parts)
+        if legend_pick is not None and legend_pick != index:
+            # The legend already says which one he uses; a taste must not contradict it.
+            index, selected = legend_pick, parts[legend_pick]
+            score, reason = (1,), "Ну я им и пользуюсь, привык уже."
         if not reason or score[0] < 0:
             if all(len(_words(p))==1 for p in parts):
                 reason = "Сложно объяснить, просто как-то ближе."

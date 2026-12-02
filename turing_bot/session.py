@@ -1940,7 +1940,7 @@ class Session:
                 yield "profile", "Ахаха, бывает) Я тоже первые разы жёг. Огонь поменьше делай.", None
             if re.search(r"(?:подруга|друг|сестра|мама) пришл", ql):
                 yield "profile", "О, норм, привет ей) Не буду отвлекать надолго.", None
-            if re.search(r"программирование, конечно|информатику, конечно", last_a.casefold()) and re.search(r"учител\w*|препод", ql):
+            if re.search(r"программирование, конечно|информатику, конечно", last_a.casefold()) and re.search(r"учител\w*|препод", ql) and not re.search(r"матан|математ|вышк|универ|ену|вуз", ql):
                 yield "follow-up", "Норм была, Жанар Ахметовна. Строгая, но объясняла понятно, я из-за неё и пошёл в айти.", None
             if re.search(r"девяностые|биткоин", last_a.casefold()) and re.search(r"первым делом|что бы (?:\w+ )?сделал", ql):
                 yield "follow-up", "Купил бы биткоин за копейки и спрятал флешку понадёжнее)", None
@@ -2897,6 +2897,9 @@ class Session:
         stems = {w[:5] for w in re.findall(r"[а-яё]{4,}", claim)} - {"говор", "сказа", "назва", "напис", "расск", "опиши", "упомя", "минут", "тольк", "буква", "сейча", "значи", "утром", "вчера", "потом", "сегод", "тогда", "этого", "такое"}
         hits = sum(st in recent for st in stems)
         from_legend = False
+        if quoted_ and not any(x in recent for x in quoted_) and re.search(r"(?:знаешь|слышал\w*|что (?:это )?(?:значит|означает)|как переводится|перевод)", q) and not re.search(r"\bты (?:\w+ )?(?:сказал|говорил|написал|назвал|упомянул)|почему [«\"]", q):
+            # «Знаешь, что значит «ауыр»?» asks about a word, not about his words.
+            return None
         if quoted_ and not any(x in recent for x in quoted_):
             # A quote he never said is not confirmed by the legend.
             text = display_text("Не, я вроде такого не писал) Может, перепутал с кем-то из соседних ширм.")

@@ -218,6 +218,11 @@ def name_choice(normalized):
     junk = re.compile(r"\b(?:из|за|к|в|на|по|с|о|от|до|у|нибудь|себе|его|ее|их|бы|же|ли|то|просто|вообще|сейчас|тогда|еще|уже)\b")
     def clean_enough(opt):
         return opt and len(opt.split()) <= 2 and not junk.search(opt)
+    if clean_enough(first) and clean_enough(second):
+        from .persona import _legend_choice
+        pick = _legend_choice([first, second])
+        if pick is not None:
+            return f"Скорее {(first, second)[pick]}, если честно."
     if re.search(r"\bты\b", m[1].split()[-1] if m[1].split() else "") and clean_enough(second):
         return f"Скорее {second}, если честно."
     if clean_enough(first) and clean_enough(second):
