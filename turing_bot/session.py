@@ -65,6 +65,7 @@ LEGEND_CONFLICTS = tuple((re.compile(c), r) for c, r in (
     (r"данияр\w* (?:\w+ ){0,2}(?:в ену|из ену|сосед|живет со мной|со школы|одноклассник)", "Не, Данияр в AITU учится, мы с первого курса дружим. Живу я с Ерланом, он со школы."),
     (r"(?:ты|сам) (?:\w+ ){0,2}(?:из аиту|из aitu|в аиту учишься|в aitu учишься)|учишься в (?:аиту|aitu)", "Не, я с ЕНУ, информационные системы. В AITU Данияр учится."),
     (r"(?:у тебя|твоя|своя) (?:\w+ ){0,2}машин|(?:ездишь|водишь) (?:\w+ ){0,2}(?:на )?машин", "Не, машины у меня нет. На автобусе езжу, иногда такси."),
+    (r"(?:на )?(?:первом|третьем|четвертом|1|3|4)(?:-?м)? курсе|(?:первокурсник|третьекурсник|четверокурсник)", "Не, я на втором, информационные системы. На третьем у нас Данияр, он в AITU."),
     (r"(?:ты|сам) (?:\w+ ){0,2}(?:из алматы|из шымкента|из астаны|родился в астане)", "Не, я из Караганды. В Астану учиться приехал."),
 ))
 # The spectator points at his own previous words, not at the student's.
@@ -2909,7 +2910,11 @@ class Session:
         claim = re.split(r"\b(?:говорил|сказал|назвал|написал|рассказал|упомянул)\w*,?\s*(?:что\s+)?", q, maxsplit=1)
         claim = claim[1] if len(claim) > 1 else q
         claim = re.split(r"[.?!]", claim)[0]
-        stems = {w[:5] for w in re.findall(r"[а-яё]{4,}", claim)} - {"говор", "сказа", "назва", "напис", "расск", "опиши", "упомя", "минут", "тольк", "буква", "сейча", "значи", "утром", "вчера", "потом", "сегод", "тогда", "этого", "такое"}
+        # Pronouns and «-ешь» verbs are the frame of the claim, not its content.
+        content_ = [w for w in re.findall(r"[а-яё]{4,}", claim)
+                    if w not in {"тебе", "тебя", "твой", "твоя", "твое", "твои", "твоего", "твоей", "твоим", "свой", "своя", "разве", "вроде", "правда", "кажется", "точно", "вообще"}
+                    and not re.search(r"(?:ешь|ишь|ешься|ишься)$", w)]
+        stems = {w[:5] for w in content_} - {"говор", "сказа", "назва", "напис", "расск", "опиши", "упомя", "минут", "тольк", "буква", "сейча", "значи", "утром", "вчера", "потом", "сегод", "тогда", "этого", "такое"}
         hits = sum(st in recent for st in stems)
         from_legend = False
         for claim_re, correction in LEGEND_CONFLICTS:
@@ -2932,6 +2937,48 @@ class Session:
                 self.turns.append((question, text))
                 self.history.append((question, text))
                 return text
+        digits_q = re.findall(r"\d+", claim)
+        said_recently = (stems and all(st in recent for st in stems) and all(d_ in recent for d_ in digits_q)) or (quoted_ and any(x in recent for x in quoted_))
+        if (stems or digits_q) and not said_recently:
+            # Check the claim against what he would say about it himself, then confirm or correct.
+            probe_ = claim.strip(" ,")
+            if re.match(r"(?:в|на|из|с|у|за|по|не|уже|был|была|сам)\b|\w+(?:ешь|ишь|ешься|ишься)\b", probe_):
+                probe_ = "ты " + probe_
+            own_ = None
+            for route_, cand_, _ in self._candidates(probe_ + "?"):
+                if route_ in ("profile", "persona", "follow-up") and cand_:
+                    cand_ = display_text(cand_)
+                    if cand_ and standalone(cand_) and not re.search(r"путаешь|не говорил|не писал|я же уже|как и говорил", cand_, re.I):
+                        own_ = cand_
+                        break
+            low_ = (own_ or "").casefold().replace("ё", "е")
+            neg_claim = bool(re.search(r"\bне\b|\bни разу\b|\bникогда\b", claim))
+            agrees = own_ and bool(re.match(r"(?:не|нет|неа|ни разу|пока нет)\b", low_)) == neg_claim and all(st in low_ for st in stems) and all(d_ in low_ for d_ in digits_q)
+            if agrees:
+                text = display_text("Ну да) " + own_)
+            elif own_:
+                text = display_text("Не, такого не говорил) " + own_)
+            else:
+                from . import profile as profile_
+                facts_ = getattr(profile_, "_LEGEND_FACTS", None)
+                if facts_ is None:
+                    facts_ = [t.casefold().replace("ё", "е") for _, t in profile_.FACTS + profile_.EPISODES + profile_.STAGE_EARLY]
+                    profile_._LEGEND_FACTS = facts_
+                people_ = r"данияр|ерлан|айгерим|айк|сестр|мам|пап|бабушк|сауле"
+                held_ = [f_ for f_ in facts_ if all(st in f_ for st in stems) and all(d_ in f_ for d_ in digits_q)
+                         and (re.search(people_, claim) or not re.search(people_, f_))]
+                if (len(stems) >= 2 or digits_q) and held_:
+                    fact_ = next(t for _, t in profile_.FACTS + profile_.EPISODES + profile_.STAGE_EARLY if t.casefold().replace("ё", "е") == held_[0])
+                    fact_neg = bool(re.match(r"(?:не|нет|неа|ни разу|пока нет)\b", held_[0]))
+                    text = display_text(("Ну да) " if fact_neg == neg_claim else "Не, такого не говорил) ") + fact_)
+                else:
+                    # Neither confirmed nor refuted by anything he knows: don't invent either way.
+                    text = display_text("Хм, не помню, чтобы так говорил. Может, ты с кем-то из соседей перепутал)")
+            if text and len(text) <= MAX_CHARS and standalone(text):
+                self.last_route, self.last_source = "own-words", None
+                self.turns.append((question, text))
+                self.history.append((question, text))
+                return text
         if stems and hits < max(1, (len(stems) + 1) // 2):
             # Not said in this talk, but true about him: confirm instead of denying.
             from . import profile as profile_
@@ -2939,9 +2986,22 @@ class Session:
             if legend is None:
                 legend = " ".join(t for _, t in profile_.FACTS + profile_.EPISODES + profile_.STAGE_EARLY).casefold().replace("ё", "е")
                 profile_._LEGEND_TEXT = legend
-            if sum(st in legend for st in stems) >= max(1, (len(stems) + 1) // 2):
+            facts_ = getattr(profile_, "_LEGEND_FACTS", None)
+            if facts_ is None:
+                facts_ = [t.casefold().replace("ё", "е") for _, t in profile_.FACTS + profile_.EPISODES + profile_.STAGE_EARLY]
+                profile_._LEGEND_FACTS = facts_
+            digits_ = re.findall(r"\d+", claim)
+            # One fact must hold the whole claim, numbers included: scattered words prove nothing.
+            if (len(stems) >= 2 or digits_) and any(all(st in f_ for st in stems) and all(d_ in f_ for d_ in digits_) for f_ in facts_):
                 hits = len(stems)
                 from_legend = True
+        digits_said = all(d_ in recent for d_ in re.findall(r"\d+", claim))
+        if not from_legend and len(stems) < 2 and not re.findall(r"\d+", claim) and not (quoted_ and any(x in recent for x in quoted_)) and not (stems and hits == len(stems)):
+            # «Ты говорил, что был в Японии?» — one word proves nothing either way: answer the question itself.
+            return None
+        if not from_legend and stems and (hits < len(stems) or not digits_said) and not (quoted_ and any(x in recent for x in quoted_)):
+            # Half the words matching is not enough to confirm «ты говорил, что папа водитель».
+            hits = 0
         if quoted_ and any(x in recent for x in quoted_):
             pass
         elif not stems or hits < max(1, (len(stems) + 1) // 2):
@@ -2953,7 +3013,7 @@ class Session:
                         if route_ not in ("fallback", "retrieval") and cand_ and standalone(display_text(cand_)):
                             tail_ = " " + display_text(cand_)
                             break
-                text = display_text("Не, я вроде такого не говорил)" + tail_)
+                text = display_text("Не, я вроде такого не говорил)" + (tail_ or " Может, с кем-то из соседей перепутал."))
                 if text and len(text) <= MAX_CHARS and standalone(text):
                     self.last_route, self.last_source = "own-words", None
                     self.turns.append((question, text))
