@@ -106,6 +106,8 @@ LEGEND_ATTRS = tuple((re.compile(a), re.compile(t), r) for a, t, r in (
 OWN_WORDS = re.compile(r"\bя (?:же |ведь |тебе )?(?:сказал\w*|говорил\w*|написал\w*|спрашивал\w*|спросил\w*|имел\w* в виду|про \w+ спрашивал\w*)\b|\bя (?:же )?про (?!себя)\w{3,}(?: \w+)? (?:спрашивал|говорил|писал)")
 # (topic of the previous answer, follow-up question, reply) for short chains inside a round.
 CHAIN_FOLLOW_UPS = tuple((re.compile(a), re.compile(q), r) for a, q, r in (
+    (r"учительниц|мама", r"^(?:а )?(?:папа|отец)\W*$", "Папа инженер на заводе, всю жизнь там."),
+    (r"инженер|папа", r"^(?:а )?(?:мама|мать)\W*$", "Мама учительница, начальные классы."),
     (r"самс", r"^(?:а )?(?:где|откуда) (?:\w+ )?(?:брал|взял|купил)\W*$", "В ларьке у остановки, по дороге сюда."),
     (r"самс|ларьк", r"^(?:а )?(?:сколько|почем) (?:\w+ )?(?:стоит|стоила|стоило)?\W*$", "Тенге 350. Недорого и сытно."),
     (r"самс|тенге 350", r"^(?:а )?дорого\W*$", "Не, нормально. Студенческий бюджет выдерживает)"),
@@ -561,6 +563,8 @@ class Session:
         if (re.search(r"\b(?:вы|вас|вам|вами|ваш\w*)\b", q_vy) or polite_verb) and not re.search(r"\bвы (?:с|оба|все|вдвоем)\b|\bвас (?:двое|трое)\b|\bу вас (?:в|на) (?:группе|универе|ену|общаге|комнате|караганде)|\bвы с ерланом|\bу вас в\b", q_vy):
             for a_, b_ in ((r"\bвы\b", "ты"), (r"\bВы\b", "Ты"), (r"\bвас\b", "тебя"), (r"\bвам\b", "тебе"), (r"\bвами\b", "тобой"),
                            (r"\bваш\b", "твой"), (r"\bваша\b", "твоя"), (r"\bваше\b", "твое"), (r"\bваши\b", "твои"),
+                           (r"\b(\w{2,})ётесь\b", r"\1ёшься"), (r"\b(\w{2,})ёте\b", r"\1ёшь"),
+                           (r"\b(?!или\b)(\w{2,}[аяеиыу])ли(сь)?\b(?=.*\?|\s*$)", r"\1л\2"),
                            (r"\b(\w{2,})етесь\b", r"\1ешься"), (r"\b(\w{2,})итесь\b", r"\1ишься"),
                            (r"\b(\w{2,})ете\b", r"\1ешь"), (r"\b(\w{2,})ите\b(?!\s*[,!]?\s*(?:пожалуйста|мне))", r"\1ишь")):
                 question = re.sub(a_, b_, question)
@@ -613,7 +617,10 @@ class Session:
                 if not standalone(reply):
                     continue
                 said = {a for _, a in self.history}
-                if reply in said and route != "recall" and route in ("profile", "persona", "travel", "tips", "follow-up", "reaction"):
+                if reply in said and len(reply) <= 25 and route in ("profile", "social"):
+                    # A short reaction («Ага)», «Привет)», «Давай)») may simply be said again.
+                    pass
+                elif reply in said and route != "recall" and route in ("profile", "persona", "travel", "tips", "follow-up", "reaction"):
                     # Only a re-asked question earns «я же говорил»; a keyword
                     # collision should fall through to the next candidate.
                     earlier_q = next((eq for eq, ea in self.history if ea == reply), "")
@@ -625,7 +632,7 @@ class Session:
                         if route in ("profile", "persona") and backup is None and len(reply) <= MAX_CHARS - 20 and not reply.startswith("«"):
                             backup = "Как и говорил, " + _lower_first(reply)
                         continue
-                if reply in said and route != "recall":
+                if reply in said and route != "recall" and not (len(reply) <= 25 and route in ("profile", "social")):
                     # A person does not repeat a whole sentence word for word.
                     fresh = [d for d in DENIALS if d not in said]
                     if reply in DENIALS and fresh:
