@@ -124,6 +124,15 @@ FALLBACKS = (
     "Сложно, сразу не соображу.",
     "Не, тут не подскажу.",
 )
+# A person asked about himself does not say «понятия не имею»; he shrugs it off.
+SELF_DODGES = (
+    "Хм, даже не задумывался, если честно.",
+    "Сложно сказать, у меня по-разному бывает.",
+    "Честно, сходу не скажу. Ничего интересного в голову не приходит.",
+    "Да как-то не думал об этом. Обычный я, ничего особенного.",
+    "Сходу не соображу. Спроси что-нибудь полегче)",
+    "Ну не знаю, надо подумать. Особо нечего рассказать.",
+)
 OPENINGS = ("Хм.", "Ой.", "Слушай,", "Честно,", "Ну", "Блин,", "Ммм.")
 ENDINGS = ("не знаю.", "сложно сказать.", "без понятия.", "не могу сказать.", "пропущу.", "тут я пас.", "даже не думал.")
 
@@ -196,6 +205,8 @@ class Abstentions:
             if expr.search(normalized.strip()):
                 topical.extend(replies)
                 break
+        if not topical and re.search(r"\b(?:ты|тебя|тебе|тобой|твой|твоя|твое|твои|твоего|твоей)\b", normalized):
+            topical.extend(SELF_DODGES)
         pool = [p for p in topical if p not in self.seen] or [p for p in FALLBACKS if p not in self.seen]
         if not pool:
             pool = [(a+" "+(b.capitalize() if a.endswith(".") else b)) for a in OPENINGS for b in ENDINGS if (a+" "+(b.capitalize() if a.endswith(".") else b)) not in self.seen]
