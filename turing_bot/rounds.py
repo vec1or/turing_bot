@@ -205,6 +205,8 @@ class Abstentions:
             if expr.search(normalized.strip()):
                 topical.extend(replies)
                 break
+        if not topical and re.search(r"\b(?:мам|пап|отц|отец|матер|мать|сестр|бабушк|дедушк|родител|ерлан|данияр)\w*", normalized):
+            topical.extend(("Хм, тут я за них не скажу, надо у них самих спросить)", "Сложно так сразу сказать, я не всё про них знаю)"))
         if not topical and re.match(r"^(?:а |ну )?у тебя (?:\w+ )?есть\b", normalized.strip()):
             topical.extend(("Не, нету. А надо, что ли)", "Не, такого у меня нет.", "Не, такого нет."))
         if not topical and re.search(r"\b(?:ты|тебя|тебе|тобой|твой|твоя|твое|твои|твоего|твоей)\b", normalized):
