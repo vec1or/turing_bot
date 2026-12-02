@@ -68,6 +68,25 @@ LEGEND_CONFLICTS = tuple((re.compile(c), r) for c, r in (
     (r"(?:на )?(?:первом|третьем|четвертом|1|3|4)(?:-?м)? курсе|(?:первокурсник|третьекурсник|четверокурсник)", "Не, я на втором, информационные системы. На третьем у нас Данияр, он в AITU."),
     (r"(?:ты|сам) (?:\w+ ){0,2}(?:из алматы|из шымкента|из астаны|родился в астане)", "Не, я из Караганды. В Астану учиться приехал."),
 ))
+# Key legend attributes: (what the claim is about, what is true, how he says it).
+LEGEND_ATTRS = tuple((re.compile(a), re.compile(t), r) for a, t, r in (
+    (r"(?:мам\w*|мать|матер\w*).{0,25}(?:работ|врач|учител|инженер|продав|бухгалт|домохоз|медсестр|повар|кем)|(?:врач|учител\w*|инженер|продав\w*|бухгалтер|домохозяйк|медсестр\w*) .{0,10}мам",
+     r"учител", "Мама учительница, начальные классы."),
+    (r"(?:пап\w*|отец|отца).{0,25}(?:работ|врач|учител|инженер|водител|таксист|строител|шахт|кем)|(?:водител\w*|таксист|инженер\w*|шахтер\w*|врач) .{0,10}пап",
+     r"инженер", "Папа инженер на заводе, всю жизнь там."),
+    (r"(?:сестр\w*|айгерим|айк\w*|она) .{0,25}класс|класс\w* .{0,25}(?:сестр|айгерим|айк|она)|\b\d{1,2}-?(?:м|й)\b",
+     r"\b9\b|\b9-?(?:м|й)\b|девят", "Айгерим в 9-м классе, ей 15."),
+    (r"(?:сестр\w*|айгерим|айк\w*) .{0,25}(?:\d+ (?:лет|год)|лет)|(?:сестре|ей) \d+",
+     r"\b15\b", "Айгерим 15, она в 9-м классе."),
+    (r"(?:комнат\w*|аренд\w*|платите|платишь|квартир\w*) .{0,30}(?:\d+|тысяч|бесплатно|не платите)|(?:\d+|тысяч\w*) .{0,20}(?:за комнату|аренд|в месяц)",
+     r"\b60\b|\b30\b", "60 тысяч за комнату, делим с Ерланом, по 30 с носа."),
+    (r"стипенди\w* .{0,20}\d+|\d+ .{0,20}стипенди",
+     r"\b52\b|\b50\b", "Стипендия около 52 тысяч."),
+    (r"(?:ент|баллов|балла|набрал) .{0,20}\d+|\d+ .{0,20}(?:ент|баллов|балла)",
+     r"\b118\b", "На ЕНТ 118 из 140, математика и информатика."),
+    (r"ерлан\w* .{0,25}(?:караганд|школ|из )",
+     r"караганд|школ", "Ерлан из Караганды, мы со школы дружим."),
+))
 # The spectator points at his own previous words, not at the student's.
 OWN_WORDS = re.compile(r"\bя (?:же |ведь |тебе )?(?:сказал\w*|говорил\w*|написал\w*|спрашивал\w*|спросил\w*|имел\w* в виду|про \w+ спрашивал\w*)\b|\bя (?:же )?про (?!себя)\w{3,}(?: \w+)? (?:спрашивал|говорил|писал)")
 # (topic of the previous answer, follow-up question, reply) for short chains inside a round.
@@ -509,6 +528,11 @@ class Session:
         question = self._resolve_ellipsis(question)
         question = re.sub(r"\bск[оа]к[оа]?\b", "сколько", question, flags=re.I)
         question = re.sub(r"\bщас\b", "сейчас", question, flags=re.I)
+        # «Привет! Ты же из Караганды? / Тебе 19, да?» — greeting, «же» and tag questions only frame the real question.
+        if question.rstrip().endswith("?"):
+            question = re.sub(r"^(?:привет|салем|сәлем|салам|хай|здравствуй\w*|здарова|здорово)[^.!?,]{0,12}[!,.]\s+(?=\S.{8,})", "", question, flags=re.I)
+            question = re.sub(r"\b(ты|тебе|тебя|у тебя|вы|у вас|твой|твоя) (?:же|ведь) ", r"\1 ", question, flags=re.I)
+            question = re.sub(r",?\s+(?:да|правда|верно|так ведь|ведь так|же)\s*\?\s*$", "?", question, flags=re.I)
         question = re.sub(r"оффсайд", "офсайд", question, flags=re.I)
         question = re.sub(r"\bучишся\b", "учишься", question, flags=re.I)
         thanked = re.match(r"^(?:ну )?(?:спасибо|спс|пасиб\w*|благодарю|ок спасибо)[\s,.!()…]+(?:а |и |кстати |слушай,? )?(.+)$", question, re.I)
@@ -2917,6 +2941,21 @@ class Session:
         stems = {w[:5] for w in content_} - {"говор", "сказа", "назва", "напис", "расск", "опиши", "упомя", "минут", "тольк", "буква", "сейча", "значи", "утром", "вчера", "потом", "сегод", "тогда", "этого", "такое"}
         hits = sum(st in recent for st in stems)
         from_legend = False
+        last_ = (" ".join(list(self.turns)[-1]) if self.turns else "").casefold().replace("ё", "е")
+        neg_c = bool(re.search(r"\bне\b|\bни разу\b|\bникогда\b", claim))
+        attr_ = next((x for x in LEGEND_ATTRS if x[0].search(claim)), None)
+        if attr_ is None and len(claim.split()) <= 3:
+            # «Ты говорил, что 100 тысяч?» right after the rent: the subject comes from the last exchange.
+            attr_ = next((x for x in LEGEND_ATTRS if x[0].search(last_ + " " + claim) and re.search(r"\d|класс|караганд|школ|девят|десят|одиннад|восьм|седьм|\bона\b|\bон\b", claim)), None)
+        for subj_re, true_re, fact_ in ([attr_] if attr_ else []):
+            if True:
+                truthful = bool(true_re.search(claim)) and not neg_c
+                text = display_text(("Да, " if truthful else "Не, ") + _lower_first(fact_))
+                if text and standalone(text):
+                    self.last_route, self.last_source = "own-words", None
+                    self.turns.append((question, text))
+                    self.history.append((question, text))
+                    return text
         for claim_re, correction in LEGEND_CONFLICTS:
             if claim_re.search(q) and not claim_re.search(recent):
                 # «Ты же сказал, что Ерлан тебя позвал?» — the legend says otherwise: correct it calmly.
@@ -2953,7 +2992,10 @@ class Session:
                         break
             low_ = (own_ or "").casefold().replace("ё", "е")
             neg_claim = bool(re.search(r"\bне\b|\bни разу\b|\bникогда\b", claim))
-            agrees = own_ and bool(re.match(r"(?:не|нет|неа|ни разу|пока нет)\b", low_)) == neg_claim and all(st in low_ for st in stems) and all(d_ in low_ for d_ in digits_q)
+            first_ = re.split(r"(?<=[.!])\s", low_, maxsplit=1)[0]
+            agrees = own_ and bool(re.match(r"(?:не|нет|неа|ни разу|пока нет)\b", low_)) == neg_claim and all(st in first_ for st in stems) and all(re.search(r"(?<!\d)" + d_ + r"(?!\d)", first_) for d_ in digits_q)
+            if own_ and not agrees and not (stems and sum(st in first_ for st in stems) * 2 >= len(stems) and not digits_q):
+                own_ = None  # unrelated to the claim: neither confirm nor «correct» with it
             if agrees:
                 text = display_text("Ну да) " + own_)
             elif own_:
