@@ -503,7 +503,11 @@ class Session:
             fixed = self._after_own_correction(question)
             if fixed:
                 return fixed
+        backup = None
         for route, candidate, source in self._candidates(question):
+            if route == "fallback" and backup and not re.search(r"^(?:Сказал бы|Написал бы|Шепнул бы|«|Скорее|Наверное, да|Сначала)", candidate or ""):
+                # A known fact said earlier beats a dodge: remind it instead.
+                candidate, route = backup, "reminder"
             if (own_words or (self.turns and BOT_WORDS.search(question.casefold().replace("ё", "е")))) and route != "fallback" and re.search(r"путаешь|перепутал|не говорил|не писал|не рассказывал|что не так", candidate or "", re.I):
                 continue
             # The final fallback is already a complete, language-checked utterance.
@@ -524,6 +528,10 @@ class Session:
                     stems = {w[:5] for w in b}
                     reasked = re.search(r"напомни|еще раз|ещё раз|повтори|забыл|зовут|звали", question, re.I)
                     if a and b and len(a & b) / min(len(a), len(b)) < 0.5 and not reasked:
+                        if route in ("profile", "persona") and backup is None and len(reply) <= MAX_CHARS - 20 and not reply.startswith("«"):
+                            first_ = re.match(r"[А-ЯЁA-Z][а-яёa-z]+", reply)
+                            keep_ = first_ and first_[0] in ("Ерлан", "Данияр", "Айгерим", "Тимур", "Барсик", "Астана", "Караганда", "Скриптонит", "Kaspi", "Python")
+                            backup = "Как и говорил, " + (reply if keep_ else reply[:1].lower() + reply[1:])
                         continue
                 if reply in said and route != "recall":
                     # A person does not repeat a whole sentence word for word.
