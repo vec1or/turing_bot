@@ -94,6 +94,7 @@ CHAIN_FOLLOW_UPS = tuple((re.compile(a), re.compile(q), r) for a, q, r in (
     (r"курьер", r"сколько (?:\w+ )?(?:платили|зарабатывал|получал)", "Около ста пятидесяти в месяц, если много заказов брать."),
     (r"kinopark|в меге обычно", r"(?:в )?какой (?:\w+ )?кинотеатр", "В Меге, там вроде Kinopark. Ближе к дому ничего нормального нет."),
     (r"копить|откладываю|коплю", r"сколько (?:\w+ )?(?:уже )?(?:накопил|отложил|скопил)", "Тысяч сорок где-то. Хотел на клавиатуру, но всё время что-то срочное."),
+    (r"базы данных|базы для", r"(?:что|чем) (?:\w+ )?(?:именно|там)? ?(?:было )?(?:интересн|понравил|зашл)", "Делали базу для интернет-магазина, писали запросы. Когда всё сходится и выдаёт правильное — прям кайф."),
     (r"ерлан|друг|пацан|гречк|храп|маску", r"(?:что|чего) .{0,12}(?:подаришь|подарить|подарил)", "Наушники, наверное, его старые уже еле живые. Скинемся с пацанами."),
 ))
 MAX_INPUT = 4000
@@ -2780,6 +2781,19 @@ class Session:
         if any(re.match(r"\W*(?:когда|если|пока|чтобы|потому)\b", p_, re.I) for p_ in parts[1:]):
             return None
         answers = [self._precise(p) for p in parts]
+        if any(answers) and not all(answers):
+            # One part has a precise reply; take the other from the usual routes
+            # (persona, follow-up, profile), never from retrieval or a dodge.
+            for k, p_ in enumerate(parts):
+                if answers[k]:
+                    continue
+                for route_, cand_, _ in self._candidates(p_):
+                    if route_ in ("fallback", "retrieval") or not cand_:
+                        continue
+                    cand_ = display_text(cand_)
+                    if cand_ and standalone(cand_):
+                        answers[k] = cand_
+                        break
         if not all(answers):
             return None
         said = {a for _, a in self.history}
