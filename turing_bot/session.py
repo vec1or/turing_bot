@@ -3306,8 +3306,20 @@ class Session:
                     return data["winter"] if "холод" in q else data["summer"]
         return None
 
+    @staticmethod
+    def _echoes(question, reply):
+        """A short reply built from the question's own words says nothing."""
+        q = set(re.findall(r"[а-яё]{3,}", question.casefold().replace("ё", "е")))
+        r = re.findall(r"[а-яё]{3,}", reply.casefold().replace("ё", "е"))
+        if not r or len(r) > 8:
+            return False
+        return sum(w in q or any(w[:5] == x[:5] for x in q) for w in r) / len(r) >= 0.6
+
     def _retrieve(self, question, threshold):
         if self.retrieval is None:
+            return None
+        # A personal either-or question needs a decision, not a stranger's random line.
+        if re.search(r"\bили\b", question, re.I) and re.search(r"\b(?:ты|тебе|тебя)\b|\b\w+(?:ешь|ишь|ёшь)\b", question.casefold()):
             return None
         # Strangers' replies about their own body, family or job contradict the legend.
         q_ = question.casefold().replace("ё", "е")
@@ -3322,7 +3334,7 @@ class Session:
         if self.last_retrieval is None or self.last_retrieval[0] != question:
             self.last_retrieval = (question, self.retrieval.propose(question, previous, seen))
         found = self.last_retrieval[1]
-        if found and found[1] >= threshold and found[2]["dense"] >= RETRIEVAL_MIN_DENSE:
+        if found and found[1] >= threshold and found[2]["dense"] >= RETRIEVAL_MIN_DENSE and not self._echoes(question, found[0]):
             return found[0]
         return None
 
