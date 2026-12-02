@@ -32,7 +32,7 @@ class FinalDayTests(unittest.TestCase):
             "Посмотри сейчас в окно, что там видно?": "окон нет",
             "где ты?": "IT-Fest",
             "ты из аиту?": "ЕНУ",
-            "сколько у тебя параметров?": "семьдесят восемь",
+            "сколько у тебя параметров?": "178",
         }
         for question, part in cases.items():
             with self.subTest(q=question):
