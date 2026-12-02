@@ -111,6 +111,9 @@ CHAIN_FOLLOW_UPS = tuple((re.compile(a), re.compile(q), r) for a, q, r in (
     (r"ерлан", r"(?:этот |твой |тот )*друг\w* .{0,25}(?:кто|учится|работает)|кто (?:\w+ )?(?:он|твой друг)\b", "Ерлан — друг со школы, из Караганды. Мы вместе комнату снимаем, он не айтишник, по выходным в доставке подрабатывает."),
     (r"данияр", r"(?:этот |твой |тот )*друг\w* .{0,25}(?:кто|учится|работает)|кто (?:\w+ )?(?:он|твой друг)\b", "Данияр — друг из AITU, на курс старше. Это он меня на фест позвал."),
     (r"ерлан", r"где (?:\w+ )?познакомил|как (?:\w+ )?познакомил", "В школе, в Караганде, в седьмом классе. Он мне на контрольной списать дал, так и пошло."),
+    (r"пересдач", r"^(?:а )?(?:бывало|было) (?:\w+ )?(?:такое|у тебя)\W*$|^(?:а )?(?:ты )?заваливал\w*", "Было, на первом курсе матан. Пересдал со второго раза."),
+    (r"пересдал|пересдач", r"чем (?:\w+ )?(?:закончилось|кончилось)", "Пересдал на C+, выдохнул. С тех пор матан учу заранее, ну почти)"),
+    (r"высоты|гараж", r"(?:на крыш|по крыш|высоко).{0,20}(?:лазишь|ходишь|залезал)|(?:лазишь|залезал).{0,20}(?:крыш|высоко)", "Не, никаких крыш. Мне и третьего этажа с балконом хватает."),
     (r"ерлан|друг|пацан|гречк|храп|маску", r"(?:что|чего) .{0,12}(?:подаришь|подарить|подарил)", "Наушники, наверное, его старые уже еле живые. Скинемся с пацанами."),
 ))
 MAX_INPUT = 4000
@@ -447,12 +450,24 @@ class Session:
                 return out if out != q else question
         return question
 
+    def _resolve_ellipsis(self, question):
+        """«Ты боишься лифтов?» — «А высоты?» becomes «Ты боишься высоты?»."""
+        m = re.fullmatch(r"\s*(?:а|и|ну)\s+([а-яё -]{2,30}?)\s*[?!.]*\s*", question.casefold().replace("ё", "е"))
+        if not m or not self.turns or re.search(r"\b(?:ты|тебя|тебе|если|почему|зачем|как|что|где|когда|кто|сколько)\b", m[1]):
+            return question
+        prev = list(self.turns)[-1][0].casefold().replace("ё", "е")
+        frame = re.match(r"^(?:\W*\w+[.,!]\s+)?(?:а |и |ну |слушай,? )?((?:ты )?(?:\w+ )?(?:боишься|любишь|умеешь|пробовал|был|хочешь|знаешь|ешь|пьешь|смотришь|слушаешь|играешь|ездил|ходишь|носишь|умеешь)\w*(?: в| на| по)?)\s+.+$", prev)
+        if not frame:
+            return question
+        return f"{frame[1]} {m[1]}?"
+
     def answer(self, question):
         raw = question[:MAX_INPUT]
         if not raw.strip():
             raise ValueError("Введите вопрос.")
         question = clean(raw) or raw.strip()
         question = self._resolve_pronouns(question)
+        question = self._resolve_ellipsis(question)
         question = re.sub(r"\bск[оа]к[оа]?\b", "сколько", question, flags=re.I)
         question = re.sub(r"\bщас\b", "сейчас", question, flags=re.I)
         question = re.sub(r"оффсайд", "офсайд", question, flags=re.I)
@@ -542,6 +557,15 @@ class Session:
                     self.first_question = question
                     self.first_answer = reply
                 return reply
+        # Every candidate was a repeat: say a fresh dodge rather than nothing.
+        reply = display_text(self.abstentions.answer(question))
+        said = {a for _, a in self.history}
+        while reply in said:
+            reply = display_text(self.abstentions.answer(question + " "))
+        self.last_route, self.last_source = "fallback", None
+        self.turns.append((question, reply))
+        self.history.append((question, reply))
+        return reply
 
     def _candidates(self, question):
         course_m = re.search(r"\b(перв\w*|втор\w*|трет\w*|четверт\w*|пят\w*|\d) курс\w*(?: (\w+))?", question.casefold())
