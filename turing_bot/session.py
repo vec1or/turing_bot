@@ -57,6 +57,7 @@ def _lower_first(reply):
     return reply if PROPER_START.match(reply) else reply[:1].lower() + reply[1:]
 
 
+RETRIEVAL_OFF = True
 # A quoted «fact» that contradicts the legend is corrected, never confirmed.
 LEGEND_CONFLICTS = tuple((re.compile(c), r) for c, r in (
     (r"ерлан\w* (?:\w+ ){0,2}(?:позвал|пригласил|привел|притащил)|(?:позвал|пригласил|привел)\w* (?:\w+ ){0,2}ерлан", "Не, позвал Данияр, друг из AITU. Ерлан к айти вообще отношения не имеет)"),
@@ -449,6 +450,7 @@ CASUAL_DEFS = {
 
 class Session:
     def __init__(self, directory=None):
+        self.retrieval_off = RETRIEVAL_OFF
         self.generator = Generator.load(directory)
         self.word_model = WordModel.load(directory)
         self.cloze = Cloze.load(directory)
@@ -2894,10 +2896,12 @@ class Session:
         if self.turns and len(question.split()) <= 7:
             # «Ты катался? / Внутри что-то есть? / Ты в это веришь?» right after an answer on that topic.
             last_q_, last_a_ = list(self.turns)[-1]
-            ctx_ = self.profile.answer(question + " " + last_q_)
-            if ctx_ and ctx_ == last_a_:
-                yield "follow-up", "Ну да, как и говорил) " + re.split(r"(?<=[.!])\s", last_a_)[-1], None
-            elif ctx_:
+            stop_ = {"тебе", "тебя", "твой", "твоя", "есть", "было", "будет", "сейчас", "уже", "ещё", "еще", "тоже", "очень", "какой", "какая", "какие", "сколько", "почему", "когда", "что", "как"}
+            words_q = {w[:5] for w in re.findall(r"[а-яёa-z]{4,}", question.casefold().replace("ё", "е")) if w not in stop_}
+            topic_ = (last_q_ + " " + last_a_).casefold().replace("ё", "е")
+            # Only a question that names something from that exchange continues it.
+            ctx_ = self.profile.answer(question + " " + last_q_) if any(w in topic_ for w in words_q) else None
+            if ctx_ and ctx_ != last_a_:
                 yield "follow-up", ctx_, None
         yield "fallback", self.abstentions.answer(question), None
 
@@ -3714,7 +3718,8 @@ class Session:
         return sum(w in q or any(w[:5] == x[:5] for x in q) for w in r) / len(r) >= 0.6
 
     def _retrieve(self, question, threshold):
-        if self.retrieval is None:
+        if self.retrieval is None or getattr(self, "retrieval_off", False):
+            # Blind series 5–6: strangers' chat lines were wrong or odd in almost every case.
             return None
         # A personal either-or question needs a decision, not a stranger's random line.
         if re.search(r"\bили\b", question, re.I) and re.search(r"\b(?:ты|тебе|тебя)\b|\b\w+(?:ешь|ишь|ёшь)\b", question.casefold()):
@@ -3727,7 +3732,7 @@ class Session:
             return None
         # A stranger's line about «himself» is never safe for a question about Timur: a dodge is better
         # than «Нет, не чувствую» or a school in another country.
-        if re.search(r"\b(?:ты|тебя|тебе|тобой|твой|твоя|твое|твои|твоего|твоей|твоим|сам)\b|\b\w+(?:ешь|ишь|ешься|ишься)\b", question.casefold().replace("ё", "е")):
+        if re.search(r"\b(?:ты|тебя|тебе|тобой|твой|твоя|твое|твои|твоего|твоей|твоим|сам|вы|вас|вам|ваш\w*)\b|\b\w+(?:ешь|ишь|ешься|ишься|ете|ите)\b|^(?:а |и |ну )?(?:\w+ )?\w{2,}(?:ал|ил|ел|ыл|ял)(?:ся)?\b", question.casefold().replace("ё", "е")):
             return None
         # Strangers' replies about their own body, family or job contradict the legend.
         q_ = question.casefold().replace("ё", "е")

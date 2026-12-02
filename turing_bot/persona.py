@@ -269,7 +269,7 @@ class Persona:
         if legend_pick is not None and legend_pick != index:
             # The legend already says which one he uses; a taste must not contradict it.
             index, selected = legend_pick, parts[legend_pick]
-            score, reason = (1,), "Ну я им и пользуюсь, привык уже."
+            score, reason = (1,), "Мне так привычнее."
         if not reason or score[0] < 0:
             if all(len(_words(p))==1 for p in parts):
                 reason = "Сложно объяснить, просто как-то ближе."
