@@ -172,3 +172,9 @@ Toloka Persona Chat Rus рассматривался как источник с�
 Набор morzecrew/RefinedPersonaChat был изучен и отклонён: его диалоги сгенерированы языковой моделью, что противоречит духу правил конкурса и звучит как бот. Синтетические данные в обучении 3.0 не использовались.
 
 Ответы в индексе — дословные реплики людей из перечисленных наборов (с заглавной первой буквой). Они не проверялись по одной человеком; фильтры автоматические, поэтому отдельные неудачные или неточные реплики возможны.
+
+## Факты о площадке финала и университетах (декабрь 2026)
+
+Реплики `profile.py` о том, что находится вокруг ЕНУ, AITU и МВЦ EXPO, составлены вручную по данным OpenStreetMap (запрос Overpass, 3 декабря 2026). © участники OpenStreetMap, данные доступны по лицензии [ODbL](https://opendatacommons.org/licenses/odbl/); [openstreetmap.org/copyright](https://www.openstreetmap.org/copyright).
+
+Остальные факты взяты из открытых источников и в репликах даны с оговорками («вроде», «друг говорил»): [Wikipedia: Eurasian National University](https://en.wikipedia.org/wiki/Eurasian_National_University), [Википедия: ЕНУ](https://ru.wikipedia.org/wiki/Евразийский_национальный_университет_имени_Л._Н._Гумилёва), [WEproject: гайд по AITU](https://weproject.media/articles/detail/gayd-po-astana-it-university-postuplenie-programmy-studencheskaya-i-nauchnaya-zhizn/), [WEproject: интервью Д. Айтмагамбетова](https://weproject.media/articles/detail/duman-aytmagambetov-o-sovremennykh-universitetakh-metodakh-prepodavaniya-i-razvitii-enu-imeni-l-n-gu/), [Astana Times: открытие AITU](https://astanatimes.com/2019/09/astana-it-university-opens-in-kazakh-capital/), [nur.kz: выставочные площадки столицы](https://www.nur.kz/society/1913456-top-3-vystavochnyh-ploschadki-stolitsy/), [Ticketon: МВЦ EXPO](https://ticketon.kz/en/place/expo-mezhdunarodnyj-vystavochnyj-centr), карточки 2GIS общежитий ЕНУ.
