@@ -41,6 +41,7 @@ REFERENTS = (
     (r"\bмам|\bмать|\bматер", {"ей": "маме", "она": "мама", "ее": "маму"}),
     (r"\bпап|\bотец|\bотц", {"ему": "папе", "он": "папа", "его": "папу"}),
     (r"барсик|\bкот\b", {"ему": "Барсику", "он": "Барсик", "его": "Барсика"}),
+    (r"рюкзак", {"нем": "рюкзаке", "него": "рюкзака", "он": "рюкзак", "его": "рюкзак"}),
 )
 # The spectator points at the student's own earlier words.
 BOT_WORDS = re.compile(r"\bты (?:же |сам |ведь |только что |буквально |минуту назад |сейчас )*(?:сказал|говорил|назвал|написал|рассказал|описал|упомянул)\w*\b|\bбуквально минуту назад\b|\b(?:что значит|в смысле) [«\"]")
@@ -114,6 +115,11 @@ CHAIN_FOLLOW_UPS = tuple((re.compile(a), re.compile(q), r) for a, q, r in (
     (r"пересдач", r"^(?:а )?(?:бывало|было) (?:\w+ )?(?:такое|у тебя)\W*$|^(?:а )?(?:ты )?заваливал\w*", "Было, на первом курсе матан. Пересдал со второго раза."),
     (r"пересдал|пересдач", r"чем (?:\w+ )?(?:закончилось|кончилось)", "Пересдал на C+, выдохнул. С тех пор матан учу заранее, ну почти)"),
     (r"высоты|гараж", r"(?:на крыш|по крыш|высоко).{0,20}(?:лазишь|ходишь|залезал)|(?:лазишь|залезал).{0,20}(?:крыш|высоко)", "Не, никаких крыш. Мне и третьего этажа с балконом хватает."),
+    (r"к обеду|по стендам|сюда|expo|автобус|ехал", r"(?:ушел|вышел|выехал) (?:\w+ )?(?:из дома )?во сколько|во сколько (?:\w+ )?(?:ушел|вышел|выехал)", "Около двенадцати, сразу после обеда."),
+    (r"к обеду|по стендам|сюда|expo|двенадцати|вышел", r"^(?:а )?сколько (?:\w+ )?(?:ехал|добирался)\W*$", "Минут 40, с пересадкой."),
+    (r"к обеду|по стендам|ехал|пересадк|добирал", r"^(?:а )?на ч[её]м\W*$", "На автобусе, потом пешком от остановки."),
+    (r"автобус|ехал|пересадк|остановк", r"сколько (?:\w+ )?(?:стоил|стоит|заплатил)|почем", "110 по карте, как обычно."),
+    (r"автобус|110|по карте|остановк", r"^(?:а )?как (?:\w+ )?(?:оплатил|платил)\W*$", "Через Avtobys, ещё в автобусе. Телефон уже потом тут убрал."),
     (r"ерлан|друг|пацан|гречк|храп|маску", r"(?:что|чего) .{0,12}(?:подаришь|подарить|подарил)", "Наушники, наверное, его старые уже еле живые. Скинемся с пацанами."),
 ))
 MAX_INPUT = 4000
@@ -440,12 +446,12 @@ class Session:
     def _resolve_pronouns(self, question):
         """«Сколько ей?» after talk about the sister becomes «Сколько лет сестре?»."""
         q = question.casefold().replace("ё", "е")
-        if len(q.split()) > 9 or not self.turns or not re.search(r"\b(?:ей|ему|она|он|ее|его|нее|него)\b", q):
+        if len(q.split()) > 9 or not self.turns or not re.search(r"\b(?:ей|ему|она|он|ее|его|нее|него|нем|ним)\b", q):
             return question
         context = " ".join(f"{q_} {a_}" for q_, a_ in list(self.turns)[-2:]).casefold().replace("ё", "е")
         for expr, forms in REFERENTS:
             if re.search(expr, context):
-                out = re.sub(r"\b(ей|ему|она|он|ее|его|нее|него)\b", lambda m: forms.get(m[1], m[1]), q)
+                out = re.sub(r"\b(ей|ему|она|он|ее|его|нее|него|нем|ним)\b", lambda m: forms.get(m[1], m[1]), q)
                 out = re.sub(r"^(?:а |и )?сколько (сестре|маме|папе|ерлану|данияру|барсику)\b", r"сколько лет \1", out, flags=re.I)
                 return out if out != q else question
         return question
@@ -2149,8 +2155,8 @@ class Session:
             first = [re.sub(r"[?!.]+$", "", q0).strip() for q0, _ in list(self.history)[:2]]
             if first:
                 yield "recall", ("Сначала ты спросил «" + "», потом «".join(first) + "». Я помню, не волнуйся.")[:300], None
-        if self.turns and REPEAT.search(question):
-            previous = self.turns[-1][1]
+        if self.turns and (REPEAT.search(question) or re.search(r"помнишь,? (?:\w+ )?что (?:ты )?(?:отвечал|сказал|говорил|ответил)|что (?:ты )?(?:отвечал|ответил|сказал) (?:минуту назад|только что|раньше|до этого)", question, re.I)):
+            previous = self.first_answer if re.search(r"\bперв\w*", question, re.I) and getattr(self, "first_answer", None) else self.turns[-1][1]
             if len(previous) > 120:
                 previous = previous[:117].rsplit(" ", 1)[0] + "…"
             yield "recall", f"Ну я же сказал: «{previous.rstrip('.')}».", None
@@ -2834,15 +2840,49 @@ class Session:
         """«Ты же сказал, что ездишь этим путём. Долго идти?» — confirm, then answer the new part."""
         recent = " ".join(a for _, a in list(self.turns)[-3:]).casefold().replace("ё", "е")
         q = question.casefold().replace("ё", "е")
-        stems = {w[:4] for w in re.findall(r"[а-яё]{3,}", q)} - {"гово", "сказ", "назв", "напи", "расс", "опис", "упом", "мину", "толь", "букв", "сейч", "знач", "что", "так", "про", "ты", "сам", "еще"}
-        if not any(st in recent for st in stems):
+        quoted_ = re.findall(r"[«\"]([^»\"]{3,40})[»\"]", q)
+        claim = re.split(r"\b(?:говорил|сказал|назвал|написал|рассказал|упомянул)\w*,?\s*(?:что\s+)?", q, maxsplit=1)
+        claim = claim[1] if len(claim) > 1 else q
+        claim = re.split(r"[.?!]", claim)[0]
+        stems = {w[:5] for w in re.findall(r"[а-яё]{4,}", claim)} - {"говор", "сказа", "назва", "напис", "расск", "опиши", "упомя", "минут", "тольк", "буква", "сейча", "значи", "утром", "вчера", "потом", "сегод", "тогда", "этого", "такое"}
+        hits = sum(st in recent for st in stems)
+        from_legend = False
+        if stems and hits < max(1, (len(stems) + 1) // 2):
+            # Not said in this talk, but true about him: confirm instead of denying.
+            from . import profile as profile_
+            legend = getattr(profile_, "_LEGEND_TEXT", None)
+            if legend is None:
+                legend = " ".join(t for _, t in profile_.FACTS + profile_.EPISODES + profile_.STAGE_EARLY).casefold().replace("ё", "е")
+                profile_._LEGEND_TEXT = legend
+            if sum(st in legend for st in stems) >= max(1, (len(stems) + 1) // 2):
+                hits = len(stems)
+                from_legend = True
+        if quoted_ and any(x in recent for x in quoted_):
+            pass
+        elif not stems or hits < max(1, (len(stems) + 1) // 2):
+            if stems and hits == 0:
+                parts_ = [p_.strip() for p_ in re.split(r"(?<=[.!?])\s+", question) if p_.strip() and not BOT_WORDS.search(p_.casefold())]
+                tail_ = ""
+                if parts_:
+                    for route_, cand_, _ in self._candidates(parts_[-1]):
+                        if route_ not in ("fallback", "retrieval") and cand_ and standalone(display_text(cand_)):
+                            tail_ = " " + display_text(cand_)
+                            break
+                text = display_text("Не, я вроде такого не говорил)" + tail_)
+                if text and len(text) <= MAX_CHARS and standalone(text):
+                    self.last_route, self.last_source = "own-words", None
+                    self.turns.append((question, text))
+                    self.history.append((question, text))
+                    return text
             return None
         said = {a for _, a in self.history}
         parts = [p_.strip() for p_ in re.split(r"(?<=[.!?])\s+", question) if p_.strip()]
         rest = [p_ for p_ in parts if not BOT_WORDS.search(p_.casefold().replace("ё", "е"))]
         reply = None
-        if rest:
-            for route_, cand_, _ in self._candidates(rest[-1]):
+        for target_ in ([question] + rest[-1:]) if rest else []:
+            if reply:
+                break
+            for route_, cand_, _ in self._candidates(target_):
                 if route_ in ("fallback", "retrieval") or not cand_:
                     continue
                 cand_ = display_text(cand_)
@@ -2852,7 +2892,8 @@ class Session:
         if not reply and re.search(r"(?:что значит|в смысле) [«\"]", q):
             text = display_text("Ну это я так, по-разговорному сказал. Смысл простой, не цепляйся к словам)")
         else:
-            text = display_text(f"Да, говорил) {reply}" if reply else "Да, говорил) Ну это я так, к слову. Подробностей сейчас сходу не вспомню.")
+            yes = "Ну да)" if from_legend else "Да, говорил)"
+            text = display_text(f"{yes} {reply}" if reply else f"{yes} Ну это я так, к слову. Подробностей сейчас сходу не вспомню.")
         if not text or len(text) > MAX_CHARS or not standalone(text):
             return None
         self.last_route, self.last_source = "own-words", None
