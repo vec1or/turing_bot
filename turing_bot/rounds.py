@@ -61,6 +61,12 @@ EXPR = re.compile(r"(?:сколько (?:же )?(?:будет|получится
 QUOTED_WORD = r'[«„“"\']([а-яё-]{1,50})[»“”"\']'
 
 
+def easy_product(a, b):
+    """300 * 40 is 3 * 4 with zeros: anyone does it in their head."""
+    strip = lambda n: int(str(int(n)).rstrip("0") or "0") if float(n) == int(n) else 10 ** 6
+    return strip(a) * strip(b) < 100
+
+
 def rough(value):
     """A person estimates a large product instead of reciting every digit."""
     value = abs(float(value))
@@ -85,7 +91,7 @@ def short_operation(text):
                 ctx.prec = 12
                 value = ARITHMETIC[m[2]](Decimal(m[1].replace(",", ".")), Decimal(m[3].replace(",", ".")))
             a, b = abs(Decimal(m[1].replace(",", "."))), abs(Decimal(m[3].replace(",", ".")))
-            if m[2] in ("*", "умножить на") and a * b >= 10000:
+            if m[2] in ("*", "умножить на") and a * b >= 10000 and not easy_product(a, b):
                 return rough(value)
             answer = format(value,"f")
             if "." in answer:

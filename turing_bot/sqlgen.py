@@ -40,7 +40,7 @@ RU_EN = (("курьер", "courier"), ("читател", "reader"), ("врач",
          ("играл", "match game"), ("игр", "game"), ("коммент", "comment"), ("лайк", "like"), ("оплат", "payment"), ("брал", "loan"), ("брали", "loan"), ("выдач", "loan"), ("выдавал", "loan"), ("оцен", "grade mark result"), ("продав", "seller"), ("склад", "warehouse"), ("отправ", "shipment"), ("отгруз", "shipment"), ("поставок", "supply supplie"), ("маршрут", "route"),
          ("отзыв", "review"), ("ходил", "visit appointment"), ("обращал", "visit appointment"), ("приходил", "visit appointment"), ("платеж", "payment"), ("ресторан", "restaurant"), ("блюд", "dish"),
          ("тренер", "trainer coach"), ("кафе", "cafe restaurant"), ("магазин", "shop store"), ("сеанс", "session"), ("билет", "ticket"), ("поставк", "supply supplie"), ("поставля", "supply supplie"), ("постав", "supply supplie"), ("урок", "lesson"), ("учител", "teacher"), ("преподавател", "teacher"), ("оценк", "grade mark result"))
-COL_WORDS = (("тип", ["type", "room_type", "kind"]), ("тариф", ["plan", "tariff"]), ("специальност", ["specialty", "speciality", "specialization"]),
+COL_WORDS = (("тип", ["type", "room_type", "kind"]), ("марк", ["brand", "make"]), ("тариф", ["plan", "tariff"]), ("специальност", ["specialty", "speciality", "specialization"]),
              ("категори", ["category", "category_id"]), ("город", ["city"]), ("жанр", ["genre"]), ("предмет", ["subject"]), ("статус", ["status"]),
              ("групп", ["group_name", "group_id", "group"]), ("адрес", ["address"]), ("стран", ["country"]), ("отдел", ["department", "dept", "department_id", "dept_id"]), ("зал", ["hall", "room"]), ("район", ["district", "area", "region"]))
 NAME_COLS = ("name", "full_name", "title", "nickname", "number", "username", "guest_name", "login", "email")
@@ -337,7 +337,7 @@ def _build3(norm, prev):
         money = "avg"
     elif re.search(r"проданн\w* штук|по количеству проданн|штук", norm):
         money = "qty"
-    elif re.search(r"\bвес\w*|\bдистанц|расстоян|километр", norm):
+    elif re.search(r"\bвес\w*|\bдистанц|расстоян|километр|пробег", norm):
         money = "amount"
     elif re.search(r"популярн", norm) and not re.search(r"выручк|доход|сумм|оплат", norm):
         money = None
@@ -450,7 +450,7 @@ def _build3(norm, prev):
                 price_t, qty_t = t1_, t2_
         if money == "avg":
             want = (["score", "points"] if re.search(r"счет|очк", norm) else ["price", "cost"] if re.search(r"\bцен|стоим", norm) else ["distance", "distance_km"] if re.search(r"дистанц|расстоян|километр", norm) else ["weight"] if re.search(r"\bвес", norm) else ["rating", "stars"] if re.search(r"рейтинг", norm) else ["score", "mark", "grade"] if re.search(r"балл|оценк", norm)
-                    else ["age"] if re.search(r"возраст", norm) else ["salary"] if re.search(r"зарплат|оклад", norm) else ["budget"] if re.search(r"бюджет", norm) else ["amount", "total", "price", "rating", "score"])
+                    else ["age"] if re.search(r"возраст", norm) else ["fare", "price", "cost"] if re.search(r"тариф|стоимост\w* поезд|fare", norm) else ["distance_km", "distance", "mileage"] if re.search(r"пробег", norm) else ["salary"] if re.search(r"зарплат|оклад", norm) else ["budget"] if re.search(r"бюджет", norm) else ["amount", "total", "price", "rating", "score"])
             t_ = next((t for c in want for t in sch if c in sch[t]), None)
             if t_:
                 c_ = next(c for c in want if c in sch[t_])
@@ -470,7 +470,7 @@ def _build3(norm, prev):
             elif pref_t and any(c in sch[pref_t] for c in ("amount", "total", "sum", "cost", "price")):
                 amt_t = pref_t
             w_t = next((t for t in sch if "weight" in sch[t]), None) if re.search(r"\bвес", norm) else None
-            d_t = next((t for t in sch if any(c in sch[t] for c in ("distance", "distance_km"))), None) if re.search(r"дистанц|расстоян|километр", norm) else None
+            d_t = next((t for t in sch if any(c in sch[t] for c in ("distance", "distance_km"))), None) if re.search(r"дистанц|расстоян|километр|пробег", norm) else None
             t_ = w_t or d_t or amt_t or price_t
             if t_:
                 c_ = next(c for c in ("salary", "budget", "score", "points", "weight", "distance", "distance_km", "amount", "total", "sum", "cost", "price") if c in sch[t_] and (c not in ("weight",) or w_t) and (not c.startswith("distance") or d_t))
@@ -612,7 +612,7 @@ def _on(sch, a, b, al):
 RU_COLS = {"ид": "id", "id": "id", "имя": "name", "фио": "name", "название": "title", "наименование": "title", "группа": "group_name", "город": "city",
            "цена": "price", "стоимость": "cost", "оценка": "grade", "балл": "score", "кредиты": "credits", "дата": "date", "сумма": "amount", "количество": "quantity",
            "страна": "country", "зарплата": "salary", "возраст": "age", "год": "year", "жанр": "genre", "категория": "category", "email": "email", "телефон": "phone"}
-RU_TABLES = (("студент", "students"), ("курс", "courses"), ("запис", "enrollments"), ("преподавател", "teachers"), ("предмет", "subjects"), ("оценк", "grades"),
+RU_TABLES = (("ресторан", "restaurants"), ("блюд", "dishes"), ("кафе", "cafes"), ("магазин", "shops"), ("водител", "drivers"), ("поездк", "rides"), ("машин", "cars"), ("студент", "students"), ("курс", "courses"), ("запис", "enrollments"), ("преподавател", "teachers"), ("предмет", "subjects"), ("оценк", "grades"),
              ("клиент", "clients"), ("заказ", "orders"), ("товар", "products"), ("продукт", "products"), ("книг", "books"), ("автор", "authors"), ("сотрудник", "employees"),
              ("отдел", "departments"), ("пользовател", "users"), ("покупател", "customers"), ("врач", "doctors"), ("пациент", "patients"), ("прием", "visits"),
              ("фильм", "films"), ("билет", "tickets"), ("сеанс", "sessions"), ("продаж", "sales"), ("категори", "categories"), ("город", "cities"), ("групп", "groups"))
@@ -620,7 +620,7 @@ RU_TABLES = (("студент", "students"), ("курс", "courses"), ("запи
 
 def _ru_schema(norm):
     """«Студенты(ид, имя), Записи(ид, студент_ид, курс_ид)» -> English names to build with, and the way back."""
-    found = re.findall(r"(?:^|[\s,.:;])([а-я]{4,})\s*\(([а-я_ ,]+)\)", norm)
+    found = re.findall(r"(?:^|[\s,.:;])([а-я]{4,})\s*\(([а-яa-z_ ,]+)\)", norm) or re.findall(r"(?:^|\n)\s*[-*•]?\s*([а-я]{4,})\s*(?:—|–|-|:)\s*((?:[а-яa-z_]+\s*,\s*)+[а-яa-z_]+)", norm)
     if len(found) < 2:
         return None
     back, tables = {}, {}
@@ -634,7 +634,7 @@ def _ru_schema(norm):
     for ru, cols in found:
         en_t, en_cols = sing[ru], []
         for c in [c.strip() for c in cols.split(",") if c.strip()]:
-            m = re.match(r"([а-я]+)_ид$", c)
+            m = re.match(r"([а-я]+)_(?:ид|id)$", c)
             if m:
                 ref = next((e for st_, e in RU_TABLES if m[1].startswith(st_)), None)
                 if not ref:
@@ -660,7 +660,9 @@ def build(norm, prev=None):
     ru_ = _ru_schema(norm)
     back_ = ru_[1] if ru_ else (prev or {}).get("ru_back")
     if ru_:
-        tail_ = re.sub(r"(?:^|[\s,.:;])[а-я]{4,}\s*\([а-я_ ,]+\)", " ", norm)
+        tail_ = re.sub(r"(?:^|[\s,.:;])[а-я]{4,}\s*\([а-яa-z_ ,]+\)", " ", norm)
+        tail_ = re.sub(r"(?:^|\n)\s*[-*•]?\s*[а-я]{4,}\s*(?:—|–|-|:)\s*(?:[а-яa-z_]+\s*,\s*)+[а-яa-z_]+", " ", tail_)
+        tail_ = re.sub(r"^\W*(?:схема(?: бд| базы)?|таблицы|дано)\W*", "", tail_.strip())
         tail_ = re.sub(r"^\W*(?:таблиц\w*|схема|дано|даны|есть)?\W*", "", tail_).strip()
         norm = ru_[0] + tail_
     r = _build_core(norm, prev)
