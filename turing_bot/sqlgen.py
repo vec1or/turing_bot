@@ -252,10 +252,10 @@ def _path(sch, a, b):
     return None
 
 
-def _build3(norm, prev):
+def _build3(norm, prev, min_tables=3):
     """Schemas with three or more tables: group by one entity, count or sum another along the FK path."""
     sch = _schema(norm) or (prev or {}).get("schema", {})
-    if len(sch) < 3:
+    if len(sch) < min_tables:
         return None
     st = {"schema": sch, "table": next(iter(sch)), "where": [], "three": True}
     if "goals" in sch:
@@ -306,7 +306,7 @@ def _build3(norm, prev):
     g = g or old.get("g")
     # «Выручка по жанрам»: a column, not an entity.
     gcol = None
-    m = re.search(r"(?:кажд\w+|по|для) ([а-я]{3,})", norm) or re.search(r"^(?:а )?(?:какой|какая|какое|какие|в каком|в какой|из какого|из какой|из каких|в каких) ([а-я]{3,})", norm.split(".")[-1].strip())
+    m = next((m_ for m_ in re.finditer(r"(?:кажд\w+|по|для) (?:кажд\w+ )?([а-я]{3,})", norm) if any(m_[1].startswith(stem) for stem, _ in COL_WORDS)), None) or re.search(r"(?:кажд\w+|по|для) (?:кажд\w+ )?([а-я]{3,})", norm) or re.search(r"^(?:а )?(?:какой|какая|какое|какие|в каком|в какой|из какого|из какой|из каких|в каких) ([а-я]{3,})", norm.split(".")[-1].strip())
     if m and re.search(re.escape(m[1]) + r"у? [а-я]{3,}", norm) and m[1].endswith("у") and not re.search(re.escape(m[1]) + r" (?:и|с|за|где|в|на)\b", norm):
         m = None
     if not m or not any(m[1].startswith(stem) for stem, _ in COL_WORDS):
@@ -672,6 +672,9 @@ def build(norm, prev=None):
         base_, par_ = prev["anti2"]
         cols_ = (prev.get("schema") or {}).get(par_, [])
         mc_ = re.search(r"\b(?:из|в) ([а-я]{4,})\b", norm)
+        cat_ = re.search(r"категори\w* ([а-яa-z]{3,})", norm)
+        if cat_ and "category" in cols_:
+            return f"{base_} AND p.category = '{cat_[1].capitalize()}'; " + TAILS[len(norm) % len(TAILS)], dict(prev)
         if mc_ and "city" in cols_ and not ("country" in cols_ and re.search(r"(?:казахстан|узбекистан|кыргызстан|киргизи|таджикистан|росси|кита|турци|герман|сша|америк)", mc_[1])):
             return f"{base_} AND p.city = '{_city(mc_[1])}'; " + TAILS[len(norm) % len(TAILS)], dict(prev)
         if mc_ and "country" in cols_:
@@ -710,6 +713,11 @@ def _build_core(norm, prev=None):
         r3 = _build3(norm, prev)
         if r3:
             return r3
+    # «Сколько продано штук по каждой категории»: two tables, grouped by a column of the parent.
+    if _schema(norm) and len(_schema(norm)) == 2 and re.search(r"\bпо (?:кажд\w+ )?(?:категори|жанр|бренд|марк|специальност)", norm):
+        r3 = _build3(norm, prev, min_tables=2)
+        if r3 and "GROUP BY" in r3[0]:
+            return r3[0], dict(r3[1], three=False)
     schema = _schema(norm)
     named = re.search(r"таблиц\w* ([a-z_]{3,})", norm)
     table_word = next((t for k, t in TABLE_WORDS if k in norm), None)
