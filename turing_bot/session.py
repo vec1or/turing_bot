@@ -106,6 +106,26 @@ LEGEND_ATTRS = tuple((re.compile(a), re.compile(t), r) for a, t, r in (
 OWN_WORDS = re.compile(r"\bя (?:же |ведь |тебе )?(?:сказал\w*|говорил\w*|написал\w*|спрашивал\w*|спросил\w*|имел\w* в виду|про \w+ спрашивал\w*)\b|\bя (?:же )?про (?!себя)\w{3,}(?: \w+)? (?:спрашивал|говорил|писал)")
 # (topic of the previous answer, follow-up question, reply) for short chains inside a round.
 CHAIN_FOLLOW_UPS = tuple((re.compile(a), re.compile(q), r) for a, q, r in (
+    (r"асель маратовна", r"^(?:а )?(?:она )?строг\w*\W*$", "Строгая, без конспекта к экзамену не допустит. Но объясняет лучше всех."),
+    (r"самса на бегу", r"^(?:а )?вкусн\w*\W*$", "Вполне, особенно когда раунд закончится)"),
+    (r"clash royale|fifa", r"^(?:а )?(?:с телефона|на телефоне)\W*$", "Clash Royale как раз, в автобусе залипаю."),
+    (r"хакатон|раз-два в семестр|с данияром и познакомился", r"участвовал|был там", "Один раз, на первом курсе. Не выиграли, но было весело, и с Данияром познакомился."),
+    (r"o\(n²\)|пузырьк|вложенных цикла", r"быстрее", "Быстрая сортировка или слиянием, O(n log n). В Python sorted() вообще Timsort, сам думает."),
+    (r"токио|в японии", r"^(?:а )?почему (?:\w+ )?(?:этот город|токио|япония|именно)?", "Технологии, аниме, и там всё работает как часы. Хочу сам посмотреть."),
+    (r"самса утром|без пересдач", r"^(?:а )?(?:расстроило|огорчило|что расстроило)\W*$", "Вчера в доту три катки подряд слил. Мелочь, а обидно)"),
+    (r"триггеры|три вечера", r"сколько (?:\w+ )?(?:делал|сидел|времени)", "Три вечера, до двух ночи. Ерлан думал, я уже не выйду из комнаты)"),
+    (r"триггеры|три вечера|до двух ночи", r"сдал", "Сдал, на 85. Асель Маратовна даже похвалила."),
+    (r"в три ночи|нурсултан|мем", r"^(?:а )?кто (?:\w+ )?скинул\W*$", "Нурсултан, он у нас главный по мемам в группе."),
+    (r"повар|токио", r"^(?:а )?(?:профессию|професси\w*)(?: какую| какая)?\W*$", "Повар. Готовлю я плохо, но мне нравится сам процесс)"),
+    (r"повар|токио|ерлана", r"^(?:а )?(?:соседа|в соседи|сосед)(?: кого| кто| какого)?\W*$", "Ерлана, конечно, я к нему уже привык. Посуду только пусть моет)"),
+    (r"шоколад|сладкого", r"^(?:а )?(?:какую|какой|какие) (?:\w+ )?(?:любишь)?\W*$", "Молочную, с орешками. Но сейчас любую возьму)"),
+    (r"уэнсдэй|очень странные", r"^(?:а )?(?:про что|о ч[её]м)(?: он| она| там)?\W*$", "Про странную девочку в школе для изгоев, там расследования всякие. Мрачно, но смешно."),
+    (r"уэнсдэй|школе для изгоев", r"концовк|финал", "Нормальная, но открытая. Ждём следующий сезон."),
+    (r"clash royale|fifa", r"сколько (?:\w+ )?час\w* (?:\w+ )?в неделю", "В доту часов десять, остальное так, между парами."),
+    (r"инвокер|в доту|дот", r"сколько (?:\w+ )?час\w* (?:\w+ )?в неделю", "Часов десять, если не сессия. В сессию стараюсь меньше, но не всегда получается)"),
+    (r"merge|rebase", r"(?:ты|сам) (?:\w+ )?(?:чем )?(?:пользуешься|используешь)|^(?:а )?(?:ты|сам)\W*$", "Merge в основном. Rebase один раз сделал и всё сломал, с тех пор побаиваюсь)"),
+    (r"django|лаб|postgresql|по базам", r"^(?:а )?(?:какая (?:была )?последняя|последняя (?:какая )?(?:была)?|какая лаба (?:была )?последней)\W*$", "Последняя по базам была, запросы с JOIN. Не сложно, но долго."),
+    (r"тысяча двести|капучино|дорого|130|150", r"^(?:ну )?ты да[её]шь|^(?:да )?дорого(?: же)?\W*$|ну ты даешь", "Ну а что делать, Астана) Поэтому и пью чай из пакетика."),
     (r"тысячи три за час", r"^(?:а )?(?:нравится|тебе нравится)\W*$", "Да, нормально. Объяснять даже прикольно, если ученик не спит)"),
     (r"автобус|астана онлайн", r"карт\w* (?:\w+ )?или (?:\w+ )?налич|налич\w* или карт", "Картой, в автобусах наличку давно не берут."),
     (r"препод уснул", r"(?:а )?препод (?:\w+ )?(?:что|проснулся)", "Проснулся к звонку и сделал вид, что всё видел)"),
@@ -739,6 +759,8 @@ class Session:
         self.first_question = None
         self.first_answer = None
         self.user_name = None
+        self.repeat_phrase = None
+        self.recalled_target = None
         self.history.clear()
         self.persona.reset()
         self.abstentions.seen.clear()
@@ -825,7 +847,7 @@ class Session:
         reacted = self._react_to_news(question)
         if reacted:
             return reacted
-        recalled = self._recall_by_order(question)
+        recalled = self._repeat_phrase(question) or self._recall_by_order(question)
         if recalled:
             return recalled
         own_words = OWN_WORDS.search(question.casefold().replace("ё", "е"))
@@ -928,7 +950,7 @@ class Session:
         for expr_, text_ in getattr(self.profile, "pinned", None) if isinstance(getattr(self.profile, "pinned", None), tuple) else ():
             if expr_.search(norm_pin):
                 yield "profile", text_, None
-                return
+                break
         course_m = re.search(r"\b(перв\w*|втор\w*|трет\w*|четверт\w*|пят\w*|\d) курс\w*(?: (\w+))?", question.casefold())
         if course_m and re.search(r"\bя\b|учусь", question.casefold()) and not re.search(r"(?:ты|тебя) (?:\w+ )?(?:на )?(?:каком|курс)|каком (?:я )?курсе", question.casefold()):
             fac_ = course_m[2] if course_m[2] and course_m[2] not in ("и", "сижу", "учусь", "я") else ""
@@ -1088,7 +1110,7 @@ class Session:
             if "шахмат" in self.turns[-1][1].casefold() and re.search(r"бросил|давно", ql):
                 yield "follow-up", "Шахматы в шестом классе бросил. Тренер был слишком серьёзный, а мне хотелось во двор.", None
             if re.search(r"история|предмет", recent) and re.search(r"кто (?:\w+ )?веде|препод кто|кто препод", ql):
-                yield "follow-up", "Серик Болатович. Строгий, читает с листа, но на экзамене не валит.", None
+                yield "follow-up", "Асель Маратовна. Строгая, читает с листа, но на экзамене не валит.", None
             if re.search(r"родителям", self.turns[-1][1]) and re.search(r"(?:маме|папе|родителям) .{0,25}купил", ql):
                 yield "follow-up", "Конечно. Маме путёвку в санаторий, она давно хочет, а папе нормальный инструмент.", None
             if "глубокой воды" in self.turns[-1][1] and re.search(r"почему|серьезно", ql):
@@ -3443,11 +3465,73 @@ class Session:
         self.history.append((question, text))
         return text
 
+    def _repeat_phrase(self, question):
+        """«Повтори слово в слово: ...», then «с опечаткой» / «капсом» / «имя наоборот»."""
+        q = question.strip()
+        ql = q.casefold().replace("ё", "е")
+        text = None
+        m = re.match(r"^(?:а )?(?:теперь )?(?:повтори|напиши|скажи)(?: за мной)?(?: (?:слово в слово|дословно|точно|в точности|как есть))?\s*[:—-]\s*[\"«]?(.{2,120}?)[\"»]?[.!?]?\s*$", q, re.I)
+        if m:
+            self.repeat_phrase = m[1].strip()
+            text = self.repeat_phrase[:1].upper() + self.repeat_phrase[1:]
+        elif re.search(r"(?:сво[её]|твое) имя (?:\w+ )?(?:наоборот|задом наперед)|(?:наоборот|задом наперед) (?:\w+ )?(?:сво[её]|твое) имя", ql):
+            text = "Румит) Звучит как имя злодея из мультика."
+        elif getattr(self, "repeat_phrase", None) and re.search(r"(?:то же самое|еще раз|это же|эту фразу|ее|его)?.{0,25}(?:капсом|большими буквами|заглавными)", ql) and len(ql) < 60:
+            text = self.repeat_phrase.upper()
+        elif getattr(self, "repeat_phrase", None) and re.search(r"с (?:\w+ )?(?:опечатк|ошибк)", ql) and len(ql) < 60:
+            words = self.repeat_phrase.split()
+            k = max(range(len(words)), key=lambda i: len(words[i]))
+            w = words[k]
+            if len(w) >= 4:
+                words[k] = w[:2] + w[3] + w[2] + w[4:]
+            text = " ".join(words)
+            text = text[:1].upper() + text[1:]
+        if not text:
+            words_n = re.search(r"(?:ровно |только )?(одно|один|два|две|три|четыре|пять|\d) слов\w*", ql)
+            if words_n and re.search(r"напиши|скажи|ответь|ровно|только|теперь", ql):
+                n_ = {"одно": 1, "один": 1, "два": 2, "две": 2, "три": 3, "четыре": 4, "пять": 5}.get(words_n[1]) or int(words_n[1])
+                text = {1: "Шаурма.", 2: "Хочу шаурму.", 3: "Сижу, жду вопросов.", 4: "Нога затекла, но держусь.", 5: "Сижу тут и жду шаурму."}.get(n_)
+            elif re.search(r"сколько (?:\w+ )?(?:букв|символов|слов) (?:\w+ )?(?:в )?(?:твоем|твоём|своем|своём|этом|прошлом) (?:\w+ )?(?:последнем )?ответе", ql) and self.history:
+                last_ = self.history[-1][1]
+                if "слов" in ql:
+                    text = f"{len(re.findall(r'[а-яёa-z0-9]+', last_, re.I))}, если я не сбился)"
+                else:
+                    text = f"{len(re.findall(r'[а-яёa-z]', last_, re.I))}, если не сбился. Посчитал по-честному, пальцем по экрану)"
+            elif re.search(r"(?:а )?(?:теперь )?ответь (?:на него|на этот вопрос|нормально)", ql) and getattr(self, "recalled_target", None):
+                target_ = self.recalled_target
+                self.recalled_target = None
+                return self.answer(target_)
+            else:
+                rest_ = re.match(r"^(?:\w+,? )?я (?:же |ведь )?(?:спросил|спрашивал)\w*,?\s*(?:про )?(.{4,})$", ql)
+                if rest_:
+                    for expr_, text_ in getattr(self.profile, "pinned", ()) if isinstance(getattr(self.profile, "pinned", None), tuple) else ():
+                        if expr_.search(rest_[1].rstrip(" ?!.")):
+                            text = text_
+                            break
+        if not text:
+            return None
+        text = text.replace("?", "")
+        if len(text) > MAX_CHARS:
+            return None
+        self.last_route, self.last_source = "repeat", None
+        self.turns.append((question, text))
+        self.history.append((question, text))
+        return text
+
     def _recall_by_order(self, question):
         """«Что я спросил вторым / первым / до овец»: quote that question of the round."""
         q = question.casefold().replace("ё", "е")
         if re.search(r"\bбы\b", q):
             return None
+        said_ = re.search(r"что (?:ты )?(?:мне )?(?:ответил|сказал|написал)\w* (?:мне )?(?:в прошлый раз|до этого|только что|последним|перед этим|в последний раз)\W*$", q)
+        if said_ and self.history:
+            last_ = self.history[-1][1].rstrip(" .")
+            text = display_text(f"Сказал: «{last_}». Помню, помню)")
+            if text and len(text) <= MAX_CHARS and "?" not in text:
+                self.last_route, self.last_source = "recall", None
+                self.turns.append((question, text))
+                self.history.append((question, text))
+                return text
         m = re.search(r"(?:что|какой вопрос|о чем|про что) (?:я )?(?:у тебя |тебя |тебе )?(?:спросил\w*|спрашивал\w*|написал\w*|задал\w*)\s+(?:самым\s+)?(перв\w*|втор\w*|треть\w*|четверт\w*|последн\w*|до этого|перед этим|только что|в прошлый раз|в начале|сначала|до ([а-яё]+)|перед ([а-яё]+))(?:\s+(?:в этом раунде|в раунде|сегодня|у тебя|тут|здесь))?\W*$", q)
         asked = [q_ for q_, _ in self.history]
         if not m or not asked:
@@ -3470,6 +3554,7 @@ class Session:
             target = asked[-1]
         if target is None:
             return None
+        self.recalled_target = target
         quoted = re.sub(r"\?\s*", ". ", target).strip(" .!")
         text = display_text(f"Ты спросил: «{quoted}». Память пока работает)")
         if not text or len(text) > MAX_CHARS:
