@@ -37,7 +37,8 @@ RU_EN = (("курьер", "courier"), ("читател", "reader"), ("врач",
          ("сотрудник", "employee"), ("работник", "employee"), ("пользовател", "user"), ("покупател", "customer client"), ("автор", "author"), ("фильм", "film movie"),
          ("пациент", "patient"), ("отдел", "department"), ("курс", "course"), ("поездк", "trip ride"), ("водител", "driver"), ("рейс", "flight"),
          ("пассажир", "passenger"), ("игрок", "player"), ("команд", "team"), ("матч", "match game"), ("сообщени", "message"), ("пост", "post"),
-         ("коммент", "comment"), ("лайк", "like"), ("оплат", "payment"), ("платеж", "payment"), ("ресторан", "restaurant"), ("блюд", "dish"),
+         ("коммент", "comment"), ("лайк", "like"), ("оплат", "payment"), ("продав", "seller"), ("склад", "warehouse"), ("отправ", "shipment"), ("отгруз", "shipment"), ("поставок", "supply supplie"), ("маршрут", "route"),
+         ("отзыв", "review"), ("ходил", "visit appointment"), ("обращал", "visit appointment"), ("приходил", "visit appointment"), ("платеж", "payment"), ("ресторан", "restaurant"), ("блюд", "dish"),
          ("тренер", "trainer coach"), ("кафе", "cafe restaurant"), ("магазин", "shop store"), ("сеанс", "session"), ("билет", "ticket"), ("поставк", "supply supplie"), ("поставля", "supply supplie"), ("постав", "supply supplie"), ("урок", "lesson"), ("учител", "teacher"), ("преподавател", "teacher"), ("оценк", "grade mark result"))
 COL_WORDS = (("тип", ["type", "room_type", "kind"]), ("тариф", ["plan", "tariff"]), ("специальност", ["specialty", "speciality", "specialization"]),
              ("категори", ["category", "category_id"]), ("город", ["city"]), ("жанр", ["genre"]), ("предмет", ["subject"]), ("статус", ["status"]),
@@ -265,6 +266,10 @@ def _build3(norm, prev):
     m = re.search(r"(?:кажд\w+|по|для) ([а-я]{3,})", norm) or re.search(r"^(?:а )?(?:какой|какая|какое|какие|в каком|в какой) ([а-я]{3,})", norm.split(".")[-1].strip())
     if m and re.search(re.escape(m[1]) + r"у? [а-я]{3,}", norm) and m[1].endswith("у") and not re.search(re.escape(m[1]) + r" (?:и|с|за|где|в|на)\b", norm):
         m = None
+    if not m:
+        m = re.match(r"(?:а |и |ну )?([а-я]{4,})", norm.split(".")[-1].strip())
+        if m and not any(m[1].startswith(stem) for stem, _ in COL_WORDS):
+            m = None
     if m:
         for stem, cands in COL_WORDS:
             if m[1].startswith(stem):
@@ -272,25 +277,33 @@ def _build3(norm, prev):
                 if t_:
                     g, gcol = t_, next(c for c in cands if c in sch[t_])
                 break
+    if re.search(r"\bтолько\b", norm) and old.get("g"):
+        g, gcol = old["g"], old.get("gcol")
     # What is counted or summed.
     x, money = None, None
     m = re.search(r"(?:сколько|количеств\w*|число|числом) ((?:[а-я]+ ){0,3}[а-я]+)", norm)
     if m:
         x = next((tf(w) for w in m[1].split() if len(w) >= 4 and tf(w) and tf(w) != g), None)
-    if re.search(r"средн", norm):
+    if re.search(r"средн|по рейтингу|по оценк|по баллам|по баллу", norm):
         money = "avg"
+    elif re.search(r"проданн\w* штук|по количеству проданн|штук", norm):
+        money = "qty"
+    elif re.search(r"\bвес\w*|\bдистанц|расстоян|километр", norm):
+        money = "amount"
     elif re.search(r"популярн", norm) and not re.search(r"выручк|доход|сумм|оплат", norm):
         money = None
     elif re.search(r"выручк|доход|заработ|кассов|оборот", norm):
         money = "revenue"
     elif re.search(r"сумм\w*|оплат\w*|потратил|платил|денег", norm):
         money = "amount"
+    if re.search(r"\bтолько\b", norm) and old and not x and not money:
+        x, money = old.get("x"), old.get("money")
     if not x and not money and re.search(r"популярн", norm):
         x = old.get("x")
     elif not x and not money:
         x, money = old.get("x"), old.get("money") if re.search(r"популярн|топ|больше всего|чаще|активн|меньше всего", norm) or not re.search(r"без|нет |ни разу", norm) else None
     # Anti-join: «рестораны без заказов».
-    aj = re.search(r"\bбез (?:единого |единой |одного |одной )?([а-я]{4,})|\bнет (?:ни одного |ни одной )?([а-я]{4,})|ни разу не ([а-я]{4,})", norm)
+    aj = re.search(r"\bбез (?:единого |единой |одного |одной )?([а-я]{4,})|\bнет (?:ни одного |ни одной )?([а-я]{4,})|ни разу не ([а-я]{4,})|\bни одно(?:й|го) ([а-я]{4,})|никто не ([а-я]{4,})", norm)
     if aj and g:
         child = tf(next(v for v in aj.groups() if v))
         p_ = _path(sch, g, child) if child and child != g else None
@@ -347,20 +360,24 @@ def _build3(norm, prev):
         qty_t = next((t for t in sch if "quantity" in sch[t] or "qty" in sch[t]), None)
         amt_t = next((t for t in sch if any(c in sch[t] for c in ("amount", "total", "sum"))), None)
         if money == "avg":
-            want = (["price", "cost"] if re.search(r"цен|стоим", norm) else ["rating", "stars"] if re.search(r"рейтинг", norm) else ["score", "mark", "grade"] if re.search(r"балл|оценк", norm)
+            want = (["price", "cost"] if re.search(r"цен|стоим", norm) else ["distance", "distance_km"] if re.search(r"дистанц|расстоян|километр", norm) else ["weight"] if re.search(r"\bвес", norm) else ["rating", "stars"] if re.search(r"рейтинг", norm) else ["score", "mark", "grade"] if re.search(r"балл|оценк", norm)
                     else ["age"] if re.search(r"возраст", norm) else ["amount", "total", "price", "rating", "score"])
             t_ = next((t for c in want for t in sch if c in sch[t]), None)
             if t_:
                 c_ = next(c for c in want if c in sch[t_])
                 reach, expr = t_, (c_, t_, "AVG")
+        elif money == "qty" and qty_t:
+            reach, expr = qty_t, ("quantity" if "quantity" in sch[qty_t] else "qty", qty_t)
         elif money == "revenue" and price_t and qty_t and price_t != qty_t:
             p1, p2 = _path(sch, g, price_t), _path(sch, g, qty_t)
             reach = qty_t if p2 and price_t in p2 else price_t if p1 and qty_t in p1 else qty_t
             expr = ("price", price_t, "quantity" if "quantity" in sch[qty_t] else "qty", qty_t)
         else:
-            t_ = amt_t or price_t
+            w_t = next((t for t in sch if "weight" in sch[t]), None) if re.search(r"\bвес", norm) else None
+            d_t = next((t for t in sch if any(c in sch[t] for c in ("distance", "distance_km"))), None) if re.search(r"дистанц|расстоян|километр", norm) else None
+            t_ = w_t or d_t or amt_t or price_t
             if t_:
-                c_ = next(c for c in ("amount", "total", "sum", "price") if c in sch[t_])
+                c_ = next(c for c in ("weight", "distance", "distance_km", "amount", "total", "sum", "price") if c in sch[t_] and (c not in ("weight",) or w_t) and (not c.startswith("distance") or d_t))
                 reach, expr = t_, (c_, t_)
     if not reach:
         if re.search(r"популярн", norm) and old.get("x") and old.get("x") != g:
@@ -384,6 +401,8 @@ def _build3(norm, prev):
     elif re.search(r"популярн|продан|продаж", norm) and any("quantity" in sch[t] for t in p_[1:]):
         qt = next(t for t in p_[1:] if "quantity" in sch[t])
         agg, name = f"SUM({al[qt]}.quantity)", "sold"
+    elif re.search(r"разн\w* |уникальн\w* ", norm) and len(p_) > 1:
+        agg, name = f"COUNT(DISTINCT {al[p_[-1]]}.id)", "cnt"
     else:
         agg, name = f"COUNT({al[p_[-1]]}.id)" if len(p_) > 1 else "COUNT(*)", "cnt"
     gname = gcol or _name_col(st, g) or "id"
@@ -394,6 +413,11 @@ def _build3(norm, prev):
     city_t = next((t for t in p_ if "city" in sch[t]), None)
     if m and city_t and not re.match(r"(?:месяц|ноябр|декабр|январ|феврал|март|апрел|июн|июл|август|сентябр|октябр|таблиц|сумм|итог|целом|каждом)", m[1]):
         where.append(f"{al[city_t]}.city = '{_city(m[1])}'")
+    ctry_t = next((t for t in p_ if "country" in sch[t]), None)
+    mc = re.search(r"\bиз ([а-я]{4,})\b", norm)
+    if mc and ctry_t and not city_t:
+        w_ = mc[1]
+        where.append(f"{al[ctry_t]}.country = '{(w_[:-1] if w_.endswith(('стана', 'ии')) is False and w_.endswith('а') else w_[:-1] + 'я' if w_.endswith('ии') else w_[:-1]).capitalize()}'")
     mm = next((i for i, mo in enumerate(MONTHS) if re.search(r"(?:за|в) " + mo, norm)), None)
     if mm is not None:
         date_t, date_c = None, None
@@ -418,7 +442,7 @@ def _build3(norm, prev):
         sql += f" ORDER BY {name} DESC" + ("" if re.search(r"\bкакие\b|самые|самых", norm) else " LIMIT 1")
     elif re.search(r"меньше всего|худш", norm) and not h:
         sql += f" ORDER BY {name} ASC LIMIT 1"
-    st.update(g=g, x=reach, money=money, where3=where)
+    st.update(g=g, gcol=gcol, x=reach, money=money, where3=where)
     return sql + "; " + TAILS[len(norm) % len(TAILS)], st
 
 
