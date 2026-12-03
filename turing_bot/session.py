@@ -1380,7 +1380,10 @@ class Session:
             intro = None
         # «всё, я понял, ты бот»: a verb after «я» is not a name.
         if intro and (intro[1].casefold() in ("понял", "поняла", "знаю", "думаю", "вижу", "сказал", "сказала", "хотел", "хотела", "устал", "понимаю", "слышал", "видел", "решил", "решила", "согласен", "согласна", "готов", "готова", "против", "уверен", "уверена", "серьезно", "серьёзно", "шучу", "верю", "сдаюсь", "всё", "все")
-                      or (intro[1][:1].islower() and re.search(r"(?:л|ла|ли|аю|яю|ую|ешь|ишь)$", intro[1]))):
+                      or (intro[1][:1].islower() and re.search(r"(?:л|ла|ли|аю|яю|ую|ешь|ишь)$", intro[1]))
+                      # «я боксёр, КМС», «я стример»: a lowercase profession after «я» is not a name.
+                      or (intro[1][:1].islower() and not re.search(r"меня зовут|мо[её] имя|зови меня", question, re.I)
+                          and re.search(r"(?:[её]р|ист|ник|щик|чик|тель|лог|граф|ант|ент|ор|ец|ница|истка|ерша|мен|ман|ер|ка|ша|ья|жер|ик)$", intro[1]))):
             intro = None
         if intro:
             self.user_name = intro[1][:1].upper() + intro[1][1:].lower()
