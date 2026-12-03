@@ -6970,7 +6970,8 @@ def _sql_answer(norm):
         return f"SELECT * FROM {table_} WHERE EXTRACT(MONTH FROM {date_col_}) = {month_}; Ну и год ещё добавить, если таблица за несколько лет."
     gpa_ = re.search(r"gpa (?:\w+ )?(?:выше|больше|не ниже|ниже|меньше) ([\d.,]+)", norm)
     if gpa_:
-        return f"SELECT * FROM {table_} WHERE gpa {'<' if re.search(r'gpa (?:\\w+ )?(?:ниже|меньше)', norm) else '>'} {gpa_[1].replace(',', '.')}; Если столбец так называется)"
+        op_ = "<" if re.search(r"gpa (?:\w+ )?(?:ниже|меньше)", norm) else ">"
+        return f"SELECT * FROM {table_} WHERE gpa {op_} {gpa_[1].replace(',', '.')}; Если столбец так называется)"
     group_ = re.search(r"(?:у|для|по|в) (?:каждого|каждой|каждому|каждом) (\w+)", norm)
     if group_ and re.search(r"средн\w*", norm):
         key_ = next((t for k, t in (("групп", "group_id"), ("категори", "category_id"), ("магазин", "shop_id"), ("клиент", "client_id"), ("город", "city"), ("отдел", "department_id"), ("студент", "student_id")) if group_[1].startswith(k)), "...")
