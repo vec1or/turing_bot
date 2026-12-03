@@ -657,6 +657,21 @@ def _ru_back(sql, back):
 
 
 def build(norm, prev=None):
+    # «Это ты сам писал или подсмотрел где-то?» after a query is about him, not about the tables.
+    if prev and not _schema(norm) and re.search(r"\b(?:ты|тебя|тебе|вы|вас|сам|сама)\b", norm) and not re.search(
+            r"запрос|\bsql\b|\bскл\b|select|выведи|выбери|напиши|покажи|посчитай|\bтолько\b|сколько|таблиц|join|джоин|сгруппир|отсортир|топ|средн|сумм|перепиши|исправь|добавь|убери", norm):
+        return None
+    # «а только из Астаны» right after a two-table anti-join: keep it, add the filter.
+    if prev and prev.get("anti2") and not prev.get("three") and re.search(r"\bтолько\b", norm) and not re.search(r"сколько|сумм|выручк|средн|топ", norm):
+        base_, par_ = prev["anti2"]
+        cols_ = (prev.get("schema") or {}).get(par_, [])
+        mc_ = re.search(r"\b(?:из|в) ([а-я]{4,})\b", norm)
+        if mc_ and "city" in cols_ and not ("country" in cols_ and re.search(r"(?:казахстан|узбекистан|кыргызстан|киргизи|таджикистан|росси|кита|турци|герман|сша|америк)", mc_[1])):
+            return f"{base_} AND p.city = '{_city(mc_[1])}'; " + TAILS[len(norm) % len(TAILS)], dict(prev)
+        if mc_ and "country" in cols_:
+            w_ = mc_[1]
+            val_ = (w_[:-1] + "я" if w_.endswith("ии") else w_[:-1] if w_.endswith("а") else w_).capitalize()
+            return f"{base_} AND p.country = '{val_}'; " + TAILS[len(norm) % len(TAILS)], dict(prev)
     ru_ = _ru_schema(norm)
     back_ = ru_[1] if ru_ else (prev or {}).get("ru_back")
     if ru_:
@@ -729,7 +744,7 @@ def _build_core(norm, prev=None):
         if child and parent and f"{_singular(parent)}_id" in _cols(st, child):
             fk = f"{_singular(parent)}_id"
             what = "COUNT(*)" if re.search(r"сколько|количеств", norm) else "p.*"
-            st2 = dict(st, table=parent, join=child, where=[], group=None)
+            st2 = dict(st, table=parent, join=child, where=[], group=None, anti2=(f"SELECT {what} FROM {parent} p LEFT JOIN {child} x ON x.{fk} = p.id WHERE x.{fk} IS NULL", parent))
             return f"SELECT {what} FROM {parent} p LEFT JOIN {child} x ON x.{fk} = p.id WHERE x.{fk} IS NULL; LEFT JOIN и берём тех, у кого пары нет.", st2
 
     # JOIN of two tables from the schema: the one with <other>_id.
@@ -751,6 +766,7 @@ def _build_core(norm, prev=None):
         parent, child = (t2, t1) if f"{_singular(t2)}_id" in _cols(st, t1) else (t1, t2)
         fk = f"{_singular(parent)}_id"
         what = "COUNT(*)" if re.search(r"сколько|количеств", norm) else "p.*"
+        st = dict(st, anti2=(f"SELECT {what} FROM {parent} p LEFT JOIN {child} x ON x.{fk} = p.id WHERE x.{fk} IS NULL", parent))
         return f"SELECT {what} FROM {parent} p LEFT JOIN {child} x ON x.{fk} = p.id WHERE x.{fk} IS NULL; LEFT JOIN и берём тех, у кого пары нет.", st
 
     # «Какие номера сейчас забронированы»: today between the two dates.
@@ -921,7 +937,7 @@ def _build_core(norm, prev=None):
     m = re.search(r"\bиз ([а-я]{4,})\b", norm)
     city_col = _resolve(st, ["city"])
     if m and city_col and m[1] not in ("таблицы", "таблиц", "отдела", "базы", "этого", "них") and not re.match(r"(?:как|котор|сколь|чей|чьих|одн|разн|всех)", m[1]):
-        add_where(f"city = '{m[1].capitalize()}'")
+        add_where(f"city = '{_city(m[1])}'")
     m = re.search(r"без ([а-я]+)", norm)
     if m:
         col = {"текст": "text", "отзыв": "text", "email": "email", "почт": "email", "телефон": "phone", "оценк": "mark"}.get(next((k for k in ("текст", "отзыв", "email", "почт", "телефон", "оценк") if m[1].startswith(k)), ""), None)
