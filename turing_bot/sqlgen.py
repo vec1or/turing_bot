@@ -270,6 +270,11 @@ def _build3(norm, prev):
         mf_ = re.search(r"\b(?:из|в) ([а-я]{4,})\b", norm)
         gr_ = re.search(r"групп\w* ([а-яa-z]{2,4}-?\d{1,3})\b", norm)
         gcn_ = next((c for c in ("group_name", "group") if c in sch[ga_]), None)
+        dr_ = re.search(r"([а-я]{4,})(?:ого|ом|ий) район", norm)
+        dcn_ = next((c for c in ("district", "area", "region") if c in sch[ga_]), None)
+        if dr_ and dcn_:
+            st.update(g=ga_, x=old.get("x"), money=None, anti=old["anti"])
+            return f"{old['anti']} AND g.{dcn_} = '{(dr_[1] + 'ий').capitalize()}'; " + TAILS[len(norm) % len(TAILS)], st
         if gr_ and gcn_:
             st.update(g=ga_, x=old.get("x"), money=None, anti=old["anti"])
             return f"{old['anti']} AND g.{gcn_} = '{gr_[1].upper()}'; " + TAILS[len(norm) % len(TAILS)], st
@@ -304,8 +309,8 @@ def _build3(norm, prev):
     m = re.search(r"(?:кажд\w+|по|для) ([а-я]{3,})", norm) or re.search(r"^(?:а )?(?:какой|какая|какое|какие|в каком|в какой|из какого|из какой|из каких|в каких) ([а-я]{3,})", norm.split(".")[-1].strip())
     if m and re.search(re.escape(m[1]) + r"у? [а-я]{3,}", norm) and m[1].endswith("у") and not re.search(re.escape(m[1]) + r" (?:и|с|за|где|в|на)\b", norm):
         m = None
-    if not m:
-        m = re.match(r"(?:а |и |ну )?([а-я]{4,})", norm.split(".")[-1].strip())
+    if not m or not any(m[1].startswith(stem) for stem, _ in COL_WORDS):
+        m = re.match(r"(?:а |и |ну )?(?:(?:сам\w+|наиболее) (?:популярн|част|редк)\w* )?([а-я]{4,})", norm.split(".")[-1].strip())
         if m and not any(m[1].startswith(stem) for stem, _ in COL_WORDS):
             m = None
     if m:
@@ -348,7 +353,8 @@ def _build3(norm, prev):
     if re.search(r"\bтолько\b", norm) and old and not x and not money:
         x, money = old.get("x"), old.get("money")
     if not x and not money and re.search(r"популярн", norm):
-        x = old.get("x")
+        mp_ = re.search(r"\bпо ([а-я]{4,})", norm)
+        x = (tf(mp_[1]) if mp_ and tf(mp_[1]) and tf(mp_[1]) != g else None) or old.get("x")
     elif not x and not money:
         x, money = old.get("x"), old.get("money") if re.search(r"популярн|топ|больше всего|чаще|активн|меньше всего", norm) or not re.search(r"без|нет |ни разу", norm) else None
     # Anti-join: «рестораны без заказов».
@@ -611,8 +617,8 @@ def _on(sch, a, b, al):
 
 RU_COLS = {"ид": "id", "id": "id", "имя": "name", "фио": "name", "название": "title", "наименование": "title", "группа": "group_name", "город": "city",
            "цена": "price", "стоимость": "cost", "оценка": "grade", "балл": "score", "кредиты": "credits", "дата": "date", "сумма": "amount", "количество": "quantity",
-           "страна": "country", "зарплата": "salary", "возраст": "age", "год": "year", "жанр": "genre", "категория": "category", "email": "email", "телефон": "phone"}
-RU_TABLES = (("ресторан", "restaurants"), ("блюд", "dishes"), ("кафе", "cafes"), ("магазин", "shops"), ("водител", "drivers"), ("поездк", "rides"), ("машин", "cars"), ("студент", "students"), ("курс", "courses"), ("запис", "enrollments"), ("преподавател", "teachers"), ("предмет", "subjects"), ("оценк", "grades"),
+           "страна": "country", "зарплата": "salary", "возраст": "age", "год": "year", "жанр": "genre", "категория": "category", "email": "email", "телефон": "phone", "район": "district"}
+RU_TABLES = (("читател", "readers"), ("выдач", "loans"), ("ресторан", "restaurants"), ("блюд", "dishes"), ("кафе", "cafes"), ("магазин", "shops"), ("водител", "drivers"), ("поездк", "rides"), ("машин", "cars"), ("студент", "students"), ("курс", "courses"), ("запис", "enrollments"), ("преподавател", "teachers"), ("предмет", "subjects"), ("оценк", "grades"),
              ("клиент", "clients"), ("заказ", "orders"), ("товар", "products"), ("продукт", "products"), ("книг", "books"), ("автор", "authors"), ("сотрудник", "employees"),
              ("отдел", "departments"), ("пользовател", "users"), ("покупател", "customers"), ("врач", "doctors"), ("пациент", "patients"), ("прием", "visits"),
              ("фильм", "films"), ("билет", "tickets"), ("сеанс", "sessions"), ("продаж", "sales"), ("категори", "categories"), ("город", "cities"), ("групп", "groups"))
@@ -620,7 +626,7 @@ RU_TABLES = (("ресторан", "restaurants"), ("блюд", "dishes"), ("ка
 
 def _ru_schema(norm):
     """«Студенты(ид, имя), Записи(ид, студент_ид, курс_ид)» -> English names to build with, and the way back."""
-    found = re.findall(r"(?:^|[\s,.:;])([а-я]{4,})\s*\(([а-яa-z_ ,]+)\)", norm) or re.findall(r"(?:^|\n)\s*[-*•]?\s*([а-я]{4,})\s*(?:—|–|-|:)\s*((?:[а-яa-z_]+\s*,\s*)+[а-яa-z_]+)", norm)
+    found = re.findall(r"(?:^|[\s,.:;])([а-я]{4,})\s*\(([а-яa-z_ ,]+)\)", norm) or re.findall(r"(?:^|\n)\s*[-*•]?\s*(?:таблица\s+)?([а-я]{4,})\s*(?:—|–|-|:)\s*((?:[а-яa-z_]+\s*,\s*)+[а-яa-z_]+)", norm)
     if len(found) < 2:
         return None
     back, tables = {}, {}
@@ -676,8 +682,9 @@ def build(norm, prev=None):
     back_ = ru_[1] if ru_ else (prev or {}).get("ru_back")
     if ru_:
         tail_ = re.sub(r"(?:^|[\s,.:;])[а-я]{4,}\s*\([а-яa-z_ ,]+\)", " ", norm)
-        tail_ = re.sub(r"(?:^|\n)\s*[-*•]?\s*[а-я]{4,}\s*(?:—|–|-|:)\s*(?:[а-яa-z_]+\s*,\s*)+[а-яa-z_]+", " ", tail_)
+        tail_ = re.sub(r"(?:^|\n)\s*[-*•]?\s*(?:таблица\s+)?[а-я]{4,}\s*(?:—|–|-|:)\s*(?:[а-яa-z_]+\s*,\s*)+[а-яa-z_]+", " ", tail_)
         tail_ = re.sub(r"^\W*(?:схема(?: бд| базы)?|таблицы|дано)\W*", "", tail_.strip())
+        tail_ = re.sub(r"^(?:дано|схема)\W*", "", tail_)
         tail_ = re.sub(r"^\W*(?:таблиц\w*|схема|дано|даны|есть)?\W*", "", tail_).strip()
         norm = ru_[0] + tail_
     r = _build_core(norm, prev)
