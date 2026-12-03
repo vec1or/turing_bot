@@ -37,10 +37,11 @@ RU_EN = (("курьер", "courier"), ("читател", "reader"), ("врач",
          ("сотрудник", "employee"), ("работник", "employee"), ("пользовател", "user"), ("покупател", "customer client"), ("автор", "author"), ("фильм", "film movie"),
          ("пациент", "patient"), ("отдел", "department"), ("курс", "course"), ("поездк", "trip ride"), ("водител", "driver"), ("рейс", "flight"),
          ("пассажир", "passenger"), ("игрок", "player"), ("команд", "team"), ("матч", "match game"), ("сообщени", "message"), ("пост", "post"),
-         ("коммент", "comment"), ("лайк", "like"), ("урок", "lesson"), ("учител", "teacher"), ("преподавател", "teacher"), ("оценк", "grade mark result"))
+         ("коммент", "comment"), ("лайк", "like"), ("оплат", "payment"), ("платеж", "payment"), ("ресторан", "restaurant"), ("блюд", "dish"),
+         ("тренер", "trainer coach"), ("кафе", "cafe restaurant"), ("магазин", "shop store"), ("сеанс", "session"), ("билет", "ticket"), ("поставк", "supply supplie"), ("поставля", "supply supplie"), ("постав", "supply supplie"), ("урок", "lesson"), ("учител", "teacher"), ("преподавател", "teacher"), ("оценк", "grade mark result"))
 COL_WORDS = (("тип", ["type", "room_type", "kind"]), ("тариф", ["plan", "tariff"]), ("специальност", ["specialty", "speciality", "specialization"]),
              ("категори", ["category", "category_id"]), ("город", ["city"]), ("жанр", ["genre"]), ("предмет", ["subject"]), ("статус", ["status"]),
-             ("групп", ["group_name", "group_id", "group"]), ("адрес", ["address"]), ("стран", ["country"]), ("отдел", ["department", "department_id"]))
+             ("групп", ["group_name", "group_id", "group"]), ("адрес", ["address"]), ("стран", ["country"]), ("отдел", ["department", "department_id"]), ("зал", ["hall", "room"]))
 NAME_COLS = ("name", "full_name", "title", "number", "username", "guest_name", "login", "email")
 MONTHS = ("январ", "феврал", "март", "апрел", "ма[йя]", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр")
 SUBJECTS = {"математик": "математика", "физик": "физика", "информатик": "информатика", "истори": "история", "хими": "химия", "биологи": "биология",
@@ -51,7 +52,9 @@ TAILS = ("Как-то так, если столбцы так называютс�
 
 
 def _singular(table):
-    return table[:-3] + "y" if table.endswith("ies") else table[:-1] if table.endswith("s") else table
+    if table.endswith(("shes", "ches", "xes", "sses")):
+        return table[:-2]
+    return table[:-3] + "y" if table.endswith("ies") and not table.endswith(("vies", "kies", "oies")) else table[:-1] if table.endswith("s") else table
 
 
 def _schema(norm):
@@ -59,6 +62,8 @@ def _schema(norm):
     for m in re.finditer(r"\b([a-z_]{3,})\s*\(([a-z_ ,]+)\)", norm):
         found[m[1]] = [c.strip() for c in m[2].split(",") if c.strip()]
     for m in re.finditer(r"таблиц\w*\s+([a-z_]{3,})\s*(?:с (?:полями|колонками|столбцами)|:|—|-)?\s*((?:[a-z_]+\s*,\s*)+[a-z_]+)", norm):
+        found.setdefault(m[1], [c.strip() for c in m[2].split(",") if c.strip()])
+    for m in re.finditer(r"(?:^|[.;:]\s*|\bесть\s+|\bи\s+)([a-z_]{3,})\s*(?::|—|-|с (?:полями|колонками|столбцами))\s*((?:[a-z_]+\s*,\s*)+[a-z_]+)", norm):
         found.setdefault(m[1], [c.strip() for c in m[2].split(",") if c.strip()])
     return found
 
@@ -74,11 +79,9 @@ def _cols(st, table):
 def _pair(st):
     """(parent, child) of a two-table schema where child has <parent>_id."""
     sch = st.get("schema", {})
-    for a in sch:
-        for b in sch:
-            if a != b and f"{_singular(a)}_id" in sch[b]:
-                return a, b
-    return None
+    pairs = [(a, b) for a in sch for b in sch if a != b and f"{_singular(a)}_id" in sch[b]]
+    main = st.get("table")
+    return next((p_ for p_ in pairs if main in p_), pairs[0] if pairs else None)
 
 
 def _join_to(st, t):
@@ -181,9 +184,15 @@ def _group_col(st, word, norm=""):
                 # Grouping by the parent: count or sum the child's rows.
                 if not _join_to(st, pair[1]) and st["table"] == t:
                     pass
+                if not name and st.get("join") == pair[1] and st["table"] == t:
+                    return "id"
                 return name or f"{_singular(t)}_id"
             if name and _join_to(st, t):
                 return name
+            if not name and pair and t == pair[1] and len(st["schema"]) >= 3:
+                fk_ = f"{_singular(t)}_id"
+                if any(fk_ in cs for cs in st["schema"].values()):
+                    return fk_
         for stem, cands in GROUP_WORDS:
             if word.startswith(stem):
                 c = _resolve(st, cands)
@@ -201,9 +210,244 @@ def _num(text):
     return int(text) if text.isdigit() else NUMBERS.get(text)
 
 
+CITY_FIX = {"караганды": "Караганда", "караганде": "Караганда", "астаны": "Астана", "астане": "Астана", "алматы": "Алматы", "шымкента": "Шымкент",
+            "шымкенте": "Шымкент", "москвы": "Москва", "москве": "Москва", "актобе": "Актобе", "павлодара": "Павлодар", "павлодаре": "Павлодар"}
+
+
+def _city(word):
+    return CITY_FIX.get(word) or (word[:-1].capitalize() if word.endswith(("е", "а")) and len(word) > 5 else word.capitalize())
+
+
+def _path(sch, a, b):
+    """FK path a -> ... -> b over the schema (child has <parent>_id), as a list of tables."""
+    def linked(x, y):
+        return f"{_singular(x)}_id" in sch[y] or f"{_singular(y)}_id" in sch[x]
+    seen, queue = {a: None}, [a]
+    while queue:
+        t = queue.pop(0)
+        if t == b:
+            out = []
+            while t:
+                out.append(t)
+                t = seen[t]
+            return out[::-1]
+        for u in sch:
+            if u not in seen and linked(t, u):
+                seen[u] = t
+                queue.append(u)
+    return None
+
+
+def _build3(norm, prev):
+    """Schemas with three or more tables: group by one entity, count or sum another along the FK path."""
+    sch = _schema(norm) or (prev or {}).get("schema", {})
+    if len(sch) < 3:
+        return None
+    st = {"schema": sch, "table": next(iter(sch)), "where": [], "three": True}
+    old = prev if prev and prev.get("three") and not _schema(norm) else {}
+    if not _schema(norm) and not old:
+        return None
+    tf = lambda w: _table_for(st, w)
+    words = re.findall(r"[а-я]{4,}", norm)
+    # The entity rows are about.
+    g = None
+    m = re.search(r"(?:кажд\w+|по|для) ([а-я]{4,})", norm)
+    if m and tf(m[1]) and not re.match(r"(?:оплат|сумм|выручк|количеств)", m[1]):
+        g = tf(m[1])
+    if not g:
+        lead = re.sub(r"^(?:а |и |ну |теперь |только |топ[- ]?\d+ |первые \d+ |(?:самы\w*|самое|самая) (?:\w+ )?)+", "", norm.split(".")[-1].strip())
+        lw = re.findall(r"[а-я]{4,}", lead)
+        if lw and tf(lw[0]):
+            g = tf(lw[0])
+    g = g or old.get("g")
+    # «Выручка по жанрам»: a column, not an entity.
+    gcol = None
+    m = re.search(r"(?:кажд\w+|по|для) ([а-я]{3,})", norm) or re.search(r"^(?:а )?(?:какой|какая|какое|какие|в каком|в какой) ([а-я]{3,})", norm.split(".")[-1].strip())
+    if m and re.search(re.escape(m[1]) + r"у? [а-я]{3,}", norm) and m[1].endswith("у") and not re.search(re.escape(m[1]) + r" (?:и|с|за|где|в|на)\b", norm):
+        m = None
+    if m:
+        for stem, cands in COL_WORDS:
+            if m[1].startswith(stem):
+                t_ = next((t for t in sch for c in cands if c in sch[t]), None)
+                if t_:
+                    g, gcol = t_, next(c for c in cands if c in sch[t_])
+                break
+    # What is counted or summed.
+    x, money = None, None
+    m = re.search(r"(?:сколько|количеств\w*|число|числом) ((?:[а-я]+ ){0,3}[а-я]+)", norm)
+    if m:
+        x = next((tf(w) for w in m[1].split() if len(w) >= 4 and tf(w) and tf(w) != g), None)
+    if re.search(r"средн", norm):
+        money = "avg"
+    elif re.search(r"популярн", norm) and not re.search(r"выручк|доход|сумм|оплат", norm):
+        money = None
+    elif re.search(r"выручк|доход|заработ|кассов|оборот", norm):
+        money = "revenue"
+    elif re.search(r"сумм\w*|оплат\w*|потратил|платил|денег", norm):
+        money = "amount"
+    if not x and not money and re.search(r"популярн", norm):
+        x = old.get("x")
+    elif not x and not money:
+        x, money = old.get("x"), old.get("money") if re.search(r"популярн|топ|больше всего|чаще|активн|меньше всего", norm) or not re.search(r"без|нет |ни разу", norm) else None
+    # Anti-join: «рестораны без заказов».
+    aj = re.search(r"\bбез (?:единого |единой |одного |одной )?([а-я]{4,})|\bнет (?:ни одного |ни одной )?([а-я]{4,})|ни разу не ([а-я]{4,})", norm)
+    if aj and g:
+        child = tf(next(v for v in aj.groups() if v))
+        p_ = _path(sch, g, child) if child and child != g else None
+        if p_ and len(p_) >= 2:
+            al = _aliases(p_)
+            if len(p_) == 2:
+                fk = f"{_singular(g)}_id" if f"{_singular(g)}_id" in sch[child] else None
+                if fk:
+                    st.update(g=g, x=child, money=None)
+                    return f"SELECT g.* FROM {g} g LEFT JOIN {child} x ON x.{fk} = g.id WHERE x.{fk} IS NULL; LEFT JOIN и берём тех, у кого пары нет.", st
+            inner = " JOIN ".join(f"{t} {al[t]}" + ("" if i == 1 else f" ON {_on(sch, p_[i-1], t, al)}") for i, t in enumerate(p_) if i >= 1)
+            first = p_[1]
+            cond = _on(sch, g, first, {**al, g: "g"})
+            st.update(g=g, x=child, money=None)
+            return f"SELECT g.* FROM {g} g WHERE NOT EXISTS (SELECT 1 FROM {inner} WHERE {cond}); Через NOT EXISTS, у кого ни одной записи.", st
+    genre = re.search(r"жанр\w* ([а-я]{3,})", norm)
+    if not g and (x or money):
+        # A total with filters: «сколько билетов продано за декабрь», «а только по жанру драма».
+        reach = x or next((t for t in sch if any(c in sch[t] for c in ("amount", "total", "price"))), None)
+        if not reach:
+            return None
+        p_ = [reach]
+        gt = next((t for t in sch if "genre" in sch[t]), None) if genre or (re.search(r"\bтолько\b", norm) and any("genre" in w for w in old.get("where3", []))) else None
+        if gt and gt != reach:
+            p_ = _path(sch, reach, gt) or p_
+        al = _aliases(p_)
+        frm = f"{p_[0]} {al[p_[0]]}" + "".join(f" JOIN {t} {al[t]} ON {_on(sch, p_[i-1], t, al)}" for i, t in enumerate(p_) if i >= 1)
+        where = []
+        mm = next((i for i, mo in enumerate(MONTHS) if re.search(r"(?:за|в) " + mo, norm)), None)
+        if mm is None and re.search(r"\bтолько\b", norm):
+            where = [w for w in old.get("where3", []) if "MONTH" in w]
+            where = [re.sub(r"FROM \w+\.", f"FROM {al[reach]}.", w) for w in where]
+        if mm is not None:
+            c = next((c for t in p_ for c in sch[t] if re.search(r"(?:_at|_date|_on)$|^date$", c)), None) or next((c for t in p_ for c in sch[t] if c.endswith("_time")), None)
+            t_ = next((t for t in p_ if c in sch[t]), None) if c else None
+            if c:
+                where.append(f"EXTRACT(MONTH FROM {al[t_]}.{c}) = {mm + 1}")
+        if genre and gt:
+            where.append(f"{al[gt]}.genre = '{genre[1].capitalize()}'")
+        elif gt and old:
+            where += [w for w in old.get("where3", []) if "genre" in w]
+        num = next((c for c in ("amount", "total", "price") if c in sch[reach]), None)
+        agg = f"SUM({al[reach]}.{num})" if money and num else "COUNT(*)"
+        st.update(g=None, x=reach, money=money, where3=where)
+        return f"SELECT {agg} FROM {frm}" + (" WHERE " + " AND ".join(where) if where else "") + "; " + TAILS[len(norm) % len(TAILS)], st
+    if not g and old.get("x") and gcol is None:
+        return None
+    if not g:
+        return None
+    # The numeric expression and the table that must be reached.
+    expr, reach = None, x
+    if money:
+        price_t = next((t for t in sch if "price" in sch[t]), None)
+        qty_t = next((t for t in sch if "quantity" in sch[t] or "qty" in sch[t]), None)
+        amt_t = next((t for t in sch if any(c in sch[t] for c in ("amount", "total", "sum"))), None)
+        if money == "avg":
+            want = (["price", "cost"] if re.search(r"цен|стоим", norm) else ["rating", "stars"] if re.search(r"рейтинг", norm) else ["score", "mark", "grade"] if re.search(r"балл|оценк", norm)
+                    else ["age"] if re.search(r"возраст", norm) else ["amount", "total", "price", "rating", "score"])
+            t_ = next((t for c in want for t in sch if c in sch[t]), None)
+            if t_:
+                c_ = next(c for c in want if c in sch[t_])
+                reach, expr = t_, (c_, t_, "AVG")
+        elif money == "revenue" and price_t and qty_t and price_t != qty_t:
+            p1, p2 = _path(sch, g, price_t), _path(sch, g, qty_t)
+            reach = qty_t if p2 and price_t in p2 else price_t if p1 and qty_t in p1 else qty_t
+            expr = ("price", price_t, "quantity" if "quantity" in sch[qty_t] else "qty", qty_t)
+        else:
+            t_ = amt_t or price_t
+            if t_:
+                c_ = next(c for c in ("amount", "total", "sum", "price") if c in sch[t_])
+                reach, expr = t_, (c_, t_)
+    if not reach:
+        if re.search(r"популярн", norm) and old.get("x") and old.get("x") != g:
+            reach = old["x"]
+        elif not reach:
+            return None
+    p_ = _path(sch, g, reach) if reach != g else [g]
+    if not p_:
+        return None
+    if expr and len(expr) == 4 and expr[1] not in p_:
+        p_ = p_ + [expr[1]] if _path(sch, p_[-1], expr[1]) and len(_path(sch, p_[-1], expr[1])) == 2 else p_
+    al = _aliases(p_)
+    frm = f"{p_[0]} {al[p_[0]]}" + "".join(f" JOIN {t} {al[t]} ON {_on(sch, p_[i-1], t, al)}" for i, t in enumerate(p_) if i >= 1)
+    if expr and len(expr) == 4:
+        agg = f"SUM({al.get(expr[1], expr[1])}.{expr[0]} * {al.get(expr[3], expr[3])}.{expr[2]})"
+        name = "revenue"
+    elif expr and len(expr) == 3:
+        agg, name = f"AVG({al[expr[1]]}.{expr[0]})", f"avg_{expr[0]}"
+    elif expr:
+        agg, name = f"SUM({al[expr[1]]}.{expr[0]})", f"total_{expr[0]}"
+    elif re.search(r"популярн|продан|продаж", norm) and any("quantity" in sch[t] for t in p_[1:]):
+        qt = next(t for t in p_[1:] if "quantity" in sch[t])
+        agg, name = f"SUM({al[qt]}.quantity)", "sold"
+    else:
+        agg, name = f"COUNT({al[p_[-1]]}.id)" if len(p_) > 1 else "COUNT(*)", "cnt"
+    gname = gcol or _name_col(st, g) or "id"
+    where = []
+    if re.search(r"\bтолько\b", norm) and old:
+        where = list(old.get("where3", []))
+    m = re.search(r"\b(?:из|в) ([а-я]{4,})\b", norm)
+    city_t = next((t for t in p_ if "city" in sch[t]), None)
+    if m and city_t and not re.match(r"(?:месяц|ноябр|декабр|январ|феврал|март|апрел|июн|июл|август|сентябр|октябр|таблиц|сумм|итог|целом|каждом)", m[1]):
+        where.append(f"{al[city_t]}.city = '{_city(m[1])}'")
+    mm = next((i for i, mo in enumerate(MONTHS) if re.search(r"(?:за|в) " + mo, norm)), None)
+    if mm is not None:
+        date_t, date_c = None, None
+        for t in reversed(p_):
+            c = next((c for c in sch[t] if re.search(r"(?:_at|_date|_on|_time)$|^date$", c)), None)
+            if c:
+                date_t, date_c = t, c
+                break
+        if date_c:
+            where.append(f"EXTRACT(MONTH FROM {al[date_t]}.{date_c}) = {mm + 1}")
+    sql = f"SELECT {al[g]}.{gname}, {agg} AS {name} FROM {frm}"
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += f" GROUP BY {al[g]}.{gname}" if gcol else f" GROUP BY {al[g]}.id, {al[g]}.{gname}" if gname != "id" else f" GROUP BY {al[g]}.id"
+    h = re.search(r"(больше|более|свыше|меньше|менее) (\d+|миллиона|миллион|тысячи|ста|сто)\b", norm)
+    if h:
+        sql += f" HAVING {agg} {'<' if h[1] in ('меньше', 'менее') else '>'} {NUMBERS.get(h[2], h[2])}"
+    lim = re.search(r"топ[- ]?(\d+)|первые (\d+)|(\d+) (?:самых|лучших)", norm)
+    if lim:
+        sql += f" ORDER BY {name} DESC LIMIT {next(v for v in lim.groups() if v)}"
+    elif re.search(r"популярн|больше всего|чаще всего|самы\w* (?:активн|больш|дорог)|лучш", norm) and not h:
+        sql += f" ORDER BY {name} DESC" + ("" if re.search(r"\bкакие\b|самые|самых", norm) else " LIMIT 1")
+    elif re.search(r"меньше всего|худш", norm) and not h:
+        sql += f" ORDER BY {name} ASC LIMIT 1"
+    st.update(g=g, x=reach, money=money, where3=where)
+    return sql + "; " + TAILS[len(norm) % len(TAILS)], st
+
+
+def _aliases(p_):
+    al = {}
+    for t in p_:
+        a = t[0]
+        k = 1
+        while a in al.values():
+            k += 1
+            a = t[:k]
+        al[t] = a
+    return al
+
+
+def _on(sch, a, b, al):
+    if f"{_singular(a)}_id" in sch[b]:
+        return f"{al[b]}.{_singular(a)}_id = {al[a]}.id"
+    return f"{al[a]}.{_singular(b)}_id = {al[b]}.id"
+
+
 def build(norm, prev=None):
     if re.search(r"\bselect\b", norm):
         return None
+    norm = re.sub(r"\b(?:общ\w+ )?объем\w*", "сумма", norm)
+    if (_schema(norm) and len(_schema(norm)) >= 3) or (prev and prev.get("three")):
+        r3 = _build3(norm, prev)
+        if r3:
+            return r3
     schema = _schema(norm)
     named = re.search(r"таблиц\w* ([a-z_]{3,})", norm)
     table_word = next((t for k, t in TABLE_WORDS if k in norm), None)
@@ -229,6 +473,24 @@ def build(norm, prev=None):
         st["table"] = (named[1] if named else None) or table_word or "students"
     st.setdefault("where", [])
     table = st["table"]
+
+    # «Водители без единой поездки», «учителя у которых нет уроков», «товары которые ни разу не поставляли».
+    aj = st.get("schema") and re.search(r"\bбез (?:единого |единой |одного |одной |ни одного |ни одной )?([а-я]{4,})|\bнет (?:ни одного |ни одной |ни единого )?([а-я]{4,})|ни разу не ([а-я]{4,})|не было (?:ни одного |ни одной )?([а-я]{4,})", norm)
+    if aj:
+        child = _table_for(st, next(g for g in aj.groups() if g))
+        parent = None
+        for w in re.findall(r"[а-я]{4,}", norm[:aj.start()]):
+            t_ = _table_for(st, w)
+            if t_ and t_ != child:
+                parent = t_
+                break
+        if child and not parent:
+            parent = next((t_ for t_ in st["schema"] if t_ != child and f"{_singular(t_)}_id" in _cols(st, child)), None)
+        if child and parent and f"{_singular(parent)}_id" in _cols(st, child):
+            fk = f"{_singular(parent)}_id"
+            what = "COUNT(*)" if re.search(r"сколько|количеств", norm) else "p.*"
+            st2 = dict(st, table=parent, join=child, where=[], group=None)
+            return f"SELECT {what} FROM {parent} p LEFT JOIN {child} x ON x.{fk} = p.id WHERE x.{fk} IS NULL; LEFT JOIN и берём тех, у кого пары нет.", st2
 
     # JOIN of two tables from the schema: the one with <other>_id.
     others = [t for t in st.get("schema", {}) if t != table]
@@ -343,6 +605,10 @@ def build(norm, prev=None):
         agg = None
     having_m = re.search(r"(?:где|у которых|в которых|с|со|чтобы)\b.{0,30}?(средн\w*|сумм\w*|выручк\w*|количеств\w*|сколько|рейтинг\w*|продан\w*|продали).{0,25}?(больше|более|свыше|меньше|менее|выше|ниже) (\d+(?:[.,]\d+)?)", norm)
     count_having = re.search(r"(?:где|у которых|в которых|с|со) (?:\w+ ){0,3}?(?:больше|более|свыше|меньше|менее) (\d+) (?!штук|шт\b)[а-я]+", norm)
+    if not count_having and st.get("schema"):
+        ch_ = re.search(r"(?:где|у которых|в которых|у кого) (?:было |есть )?([а-я]{4,}) (больше|более|свыше|меньше|менее) (\d+)\b", norm)
+        if ch_ and _table_for(st, ch_[1]):
+            count_having = re.search(r"(?:где|у которых|в которых|у кого) (?:было |есть )?[а-я]{4,} (?:больше|более|свыше|меньше|менее) (\d+)", norm)
     if (having_m or count_having) and not st.get("group"):
         noun = re.search(r"\b(товар|автор|фильм|ученик|студент|клиент|покупател|категори|город|отдел|диагноз|дн|кабинет)\w*", norm)
         if noun:
@@ -392,9 +658,9 @@ def build(norm, prev=None):
                 add_where(f"{c_} IS NULL")
                 break
     if re.search(r"нет в наличии|закончил\w*|не осталось|отсутству", norm):
-        add_where("stock = 0")
+        add_where(f"{_resolve(st, ['stock', 'quantity', 'qty', 'amount']) or 'stock'} = 0")
     elif re.search(r"есть в наличии|\bв наличии", norm):
-        add_where("stock > 0")
+        add_where(f"{_resolve(st, ['stock', 'quantity', 'qty', 'amount']) or 'stock'} > 0")
     m = re.search(r"с (диагнозом|статусом|именем|фамилией) ([а-яa-z0-9-]{2,20})", norm)
     if m and not re.match(r"(?:покупател|клиент|студент|автор|сотрудник|пользовател|ученик|пациент|врач)", m[2]):
         add_where(f"{ {'диагнозом': 'diagnosis', 'статусом': 'status', 'именем': 'name', 'фамилией': 'last_name'}[m[1]] } = '{m[2]}'".replace("{ ", "").replace(" }", ""))
@@ -468,6 +734,34 @@ def build(norm, prev=None):
         st["limit"] = {"два": 2, "двоих": 2, "три": 3, "троих": 3, "четыре": 4, "пять": 5, "пятерых": 5, "десять": 10, "десятерых": 10}.get(n, n)
         st.setdefault("order", ("AGG" if st.get("group") else (st.get("col") if st.get("col") not in (None, "*") else concept or _default_num(st)), "DESC"))
 
+    # Three tables (movies -> sessions -> tickets): reach the grandchild when it is named or holds the number.
+    sch = st.get("schema", {})
+    st.pop("join2", None)
+    # «Пользователи из Алматы с количеством постов»: one row per lead noun.
+    if re.search(r"с (?:количеством|числом|кол-вом) ", norm) and sch:
+        nm_ = _name_col(st, table)
+        if nm_:
+            st["group"], st["agg"], st["col"] = nm_, "COUNT", "*"
+            st.pop("order", None), st.pop("limit", None), st.pop("having", None)
+    if len(sch) >= 3 and (st.get("agg") or st.get("group")):
+        mentioned = {_table_for(st, w) for w in re.findall(r"[а-я]{4,}", norm)} - {None}
+        if not st.get("join"):
+            st["join"] = next((t for t in sch if t != table and f"{_singular(table)}_id" in sch[t]), None)
+        j = st.get("join")
+        if j:
+            for t3 in sch:
+                if t3 in (table, j) or f"{_singular(j)}_id" not in sch[t3]:
+                    continue
+                num3 = next((c for c in sch[t3] if c in NUMERIC), None)
+                need_num = st.get("agg") in ("SUM", "AVG") and (st.get("col") in (None, "id", "*") or st.get("col") not in sch[table] + sch[j])
+                if t3 in mentioned or (need_num and num3):
+                    st["join2"] = t3
+                    if need_num and num3:
+                        st["col"] = num3
+                    break
+    elif st.get("join2") and st["join2"] not in sch:
+        st.pop("join2", None)
+
     if not (st.get("agg") or st["where"] or st.get("order") or st.get("limit") or st.get("group") or st.get("join") or st.get("select")):
         return None
     return _compose(st) + " " + TAILS[len(norm) % len(TAILS)], st
@@ -481,13 +775,19 @@ def _compose(st):
         if a1 == a2:
             a1, a2 = table[:2], join[:2]
         alias = {table: a1, join: a2}
+    join2 = st.get("join2") if join else None
+    if join2:
+        a3 = join2[0]
+        if a3 in alias.values():
+            a3 = join2[:2] if join2[:2] not in alias.values() else join2[:3]
+        alias[join2] = a3
 
     def q(col):
         if " * " in col:
             return " * ".join(q(c) for c in col.split(" * "))
         if not join or col in ("*",) or col.startswith(("EXTRACT", "DISTINCT", "COUNT")) or "." in col:
             return col
-        for t in (table, join):
+        for t in (table, join) + ((join2,) if join2 else ()):
             if col in (st.get("schema", {}).get(t) or DEFAULT_COLS.get(t, [])):
                 return f"{alias[t]}.{col}"
         return col
@@ -527,6 +827,8 @@ def _compose(st):
         else:
             on = f"{alias[join]}.{_singular(table)}_id = {alias[table]}.id"
         sql += f" JOIN {join} {alias[join]} ON {on}"
+        if join2:
+            sql += f" JOIN {join2} {alias[join2]} ON {alias[join2]}.{_singular(join)}_id = {alias[join]}.id"
     if st["where"]:
         sql += " WHERE " + " AND ".join(q_cond(c) for c in st["where"])
     if group:
