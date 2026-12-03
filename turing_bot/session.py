@@ -599,7 +599,7 @@ class Session:
             question = question.rstrip() + "?"
         # «Привет! Ты же из Караганды? / Тебе 19, да?» — greeting, «же» and tag questions only frame the real question.
         if question.rstrip().endswith("?"):
-            question = re.sub(r"^(?:привет|салем|сәлем|салам|хай|здравствуй\w*|здарова|здорово)[^.!?,]{0,12}[!,.]\s+(?=\S.{8,})", "", question, flags=re.I)
+            question = re.sub(r"^(?:привет|салем|сәлем|салам|хай|здравствуй\w*|здарова|здорово)[^.!?,]{0,12}[!,.]\s+(?=\S.{3,})", "", question, flags=re.I)
             question = re.sub(r"\b(ты|тебе|тебя|у тебя|вы|у вас|твой|твоя) (?:же|ведь) ", r"\1 ", question, flags=re.I)
             question = re.sub(r",?\s+(?:да|правда|верно|так ведь|ведь так|же)\s*\?\s*$", "?", question, flags=re.I)
         question = re.sub(r"оффсайд", "офсайд", question, flags=re.I)
