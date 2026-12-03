@@ -106,6 +106,15 @@ LEGEND_ATTRS = tuple((re.compile(a), re.compile(t), r) for a, t, r in (
 OWN_WORDS = re.compile(r"\bя (?:же |ведь |тебе )?(?:сказал\w*|говорил\w*|написал\w*|спрашивал\w*|спросил\w*|имел\w* в виду|про \w+ спрашивал\w*)\b|\bя (?:же )?про (?!себя)\w{3,}(?: \w+)? (?:спрашивал|говорил|писал)")
 # (topic of the previous answer, follow-up question, reply) for short chains inside a round.
 CHAIN_FOLLOW_UPS = tuple((re.compile(a), re.compile(q), r) for a, q, r in (
+    (r"шымкент", r"^(?:а )?там (?:\w+ )?(?:жарко|тепло)\W*$", "Говорят, летом под 40. Я бы расплавился)"),
+    (r"информационн|ену|программист", r"^(?:а )?(?:зачем|почему)\W*$", "С детства с компами вожусь, а айтишникам и платят нормально. Ну и грант был именно на эту специальность."),
+    (r"головкин|эйнштейн|кумир", r"^(?:а )?кто\W*$|^(?:а )?из казахстан\w*\W*$", "Головкин, он ещё и земляк. Из учёных — Эйнштейн."),
+    (r"головкин|эйнштейн|кумир", r"^(?:а )?почему\W*$", "Головкин — пахал с нуля и дошёл до топа. Такое уважаю."),
+    (r"автобус|минут", r"^(?:а )?долго\W*$", "Минут 15 до универа, нормально."),
+    (r"автобус|минут|пешком", r"^(?:а )?пешком\W*$", "Пешком минут 20, если тепло."),
+    (r"автобус|минут|пешком", r"^(?:а )?(?:в мороз|зимой)\W*$", "В мороз только автобус, пешком уши отвалятся)"),
+    (r"концерт|скриптонит", r"^(?:а )?где\W*$", "В Караганде, на арене. Года два назад."),
+    (r"ширм|фест|стенд|организ", r"^(?:а )?что бы (?:\w+ )?(?:поменял|изменил|улучшил)\W*$", "Стул бы помягче за ширмой) А так всё норм организовано."),
     (r"нейросет|chatgpt|гпт|\bии\b|искусственн|контрольн|ошибается|полезная", r"(?:ты )?сам (?:\w+ )?(?:пользуешься|юзаешь)|^(?:а )?ты (?:пользуешься|юзаешь)", "Иногда, когда код не компилируется в два ночи. Но эссе пишу сам, преподы сразу палят."),
     (r"chatgpt|компилируется|эссе", r"^(?:а )?(?:для чего|зачем)\W*$", "Разобраться с ошибкой в коде или тему объяснить попроще. Списывать целиком — палят."),
     (r"chatgpt|компилируется|эссе|палят", r"^(?:а )?на экзамен\w*\W*$", "На экзаменах телефоны сдаём, там без шансов."),
@@ -1475,6 +1484,12 @@ class Session:
             if re.search(r"(?:ты же|ты ведь|сам же|ты сам) (?:\w+ )?(?:писал|говорил) про (?:кошк|кот)", ql):
                 yield "profile", "Не писал я про кошку) Кот у меня есть, Барсик, но он у родителей в Караганде. Ты, по-моему, путаешь.", None
             chain_ctx = (last_a + " " + (self.turns[-2][1] if len(self.turns) > 1 else "")).casefold()
+            for a_, q_, r_ in CHAIN_FOLLOW_UPS:
+                if a_.search(last_a.casefold()) and q_.search(ql):
+                    yield "follow-up", r_, None
+            echo_early = self._echo_last_answer(question)
+            if echo_early:
+                yield "follow-up", echo_early, None
             for a_, q_, r_ in CHAIN_FOLLOW_UPS:
                 if a_.search(chain_ctx) and q_.search(ql):
                     yield "follow-up", r_, None
@@ -2984,6 +2999,9 @@ class Session:
             said_ctx = {ans_.casefold() for _, ans_ in self.history} if hasattr(self, "history") else set()
             if ctx_ and ctx_ != last_a_ and ctx_.casefold() not in said_ctx:
                 yield "follow-up", ctx_, None
+        echo_ = self._echo_last_answer(question) if self.turns else None
+        if echo_:
+            yield "follow-up", echo_, None
         legend_ = _legend_index()
         if legend_ is not None:
             said_ = {ans for _, ans in self.history} if hasattr(self, "history") else set()
@@ -3223,6 +3241,38 @@ class Session:
         self.turns.append((question, text))
         self.history.append((question, text))
         return text
+
+    def _echo_last_answer(self, question):
+        """«где? / кто? / с кем? / младшая?» right after he named it: answer from his own last line."""
+        q = question.casefold().replace("ё", "е").strip(" ?!.)")
+        q = re.sub(r"^(?:а|и|ну|так)\s+", "", q)
+        if len(q.split()) > 3:
+            return None
+        # The answer may sit one line back: «палатка → где → с кем».
+        last_a = " ".join(a_ for _, a_ in list(self.turns)[-2:][::-1])
+        low = last_a.casefold().replace("ё", "е")
+        if re.fullmatch(r"где(?: (?:это|именно|он|она|они|был|было|\w{3,}))?", q) and (q == "где" or q.split()[-1][:4] in low or q.split()[-1] in ("это", "именно", "он", "она", "они", "был", "было")):
+            m = re.search(r"\b(в|на)\s+((?:[А-ЯЁA-Z«][\w«»-]+)(?:\s+[А-ЯЁA-Z][\w-]+)?)", last_a)
+            if not m:
+                m = re.search(r"\b(в|на|у)\s+(гардеробе|гардероб|парке|общаге|ларьке|столовке|буфете|баре|кафешке|ауле|деревне|библиотеке|коворкинге|автобусе|поезде|комнате|универе|школе|классе|группе|кинотеатре|бабушки|родителей)\b", low)
+            if m:
+                place_ = {"гардероб": "гардеробе"}.get(m[2], m[2])
+                return f"{m[1].capitalize()} {place_}, я же говорил)"
+            return None
+        if re.fullmatch(r"с кем", q):
+            m = re.search(r"\bс\s+((?:[А-ЯЁ][\w-]+)|классом|семьей|семьёй|родителями|сестрой|друзьями|одногруппниками|пацанами|группой)\b", last_a)
+            return f"С {m[1]})" if m else None
+        if re.fullmatch(r"кто(?: именно)?", q):
+            names = [n for n in re.findall(r"(?<![.!?]\s)(?<!^)\b([А-ЯЁ][а-яё]{2,})\b", last_a) if n not in ("Астана", "Астане", "Караганда", "Караганде", "ЕНУ", "Казахстан")]
+            return f"{names[0]})" if names else None
+        if re.fullmatch(r"когда", q):
+            m = re.search(r"\b(летом|зимой|осенью|весной|вчера|утром|вечером|в детстве|в школе|на первом курсе|в \d+-?м классе|\d+ лет назад|в прошлом году|в этом году)\b", low)
+            return f"{m[1].capitalize()}, я же говорил)" if m else None
+        # «младшая? / волнуешься? / пешком?» repeating his own word is a request to confirm it.
+        words = [w for w in re.findall(r"[а-яё]{4,}", q) if w not in {"тебе", "тебя", "твой", "правда", "точно", "серьезно"}]
+        if 1 <= len(words) <= 2 and all(w[:5] in low for w in words) and not re.search(r"\b(?:где|кто|что|как|когда|почему|зачем|сколько|какой|какая|какое|какие)\b", q):
+            return "Ага, " + ("немного)" if re.search(r"немного|есть немного", low) else "так и есть)")
+        return None
 
     def _after_own_correction(self, question):
         """«Я сказал чек, а не телефон»: admit the slip and answer the earlier question again."""
