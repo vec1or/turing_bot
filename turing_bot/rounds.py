@@ -68,6 +68,10 @@ def rough(value):
         if value >= size:
             scaled = value / size
             shown = str(round(scaled)) if scaled >= 10 else f"{scaled:.1f}".replace(".0", "").replace(".", ",")
+            if "," not in shown and shown != "1":
+                word = {"миллиарда": "миллиардов", "миллиона": "миллионов", "тысяч": "тысяч"}[word]
+            elif word == "тысяч":
+                word = "тысячи"
             return f"Без калькулятора точно не скажу. Где-то около {shown} {word}, наверное."
     return f"Где-то около {round(value)}."
 

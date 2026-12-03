@@ -36,7 +36,7 @@ RU_EN = (("курьер", "courier"), ("читател", "reader"), ("врач",
          ("экзамен", "exam result"), ("продаж", "order_item sale order"), ("продан", "order_item sale"), ("покуп", "order_item order purchase"),
          ("сотрудник", "employee"), ("работник", "employee"), ("пользовател", "user"), ("покупател", "customer client"), ("автор", "author"), ("фильм", "film movie"),
          ("пациент", "patient"), ("отдел", "department"), ("проект", "project"), ("сотрудник", "employee"), ("работник", "employee"), ("сеанс", "screening session"), ("клиник", "clinic"), ("отел", "hotel"), ("гостиниц", "hotel"), ("курс", "course"), ("поездк", "trip ride"), ("водител", "driver"), ("рейс", "flight"),
-         ("пассажир", "passenger"), ("игрок", "player"), ("команд", "team"), ("матч", "match game"), ("сообщени", "message"), ("пост", "post"),
+         ("пассажир", "passenger"), ("игрок", "player"), ("бомбардир", "player"), ("голов", "goal"), ("голы", "goal"), ("гола", "goal"), ("тариф", "plan tariff"), ("подписк", "subscription"), ("подписан", "subscription"), ("команд", "team"), ("матч", "match game"), ("сообщени", "message"), ("пост", "post"),
          ("играл", "match game"), ("игр", "game"), ("коммент", "comment"), ("лайк", "like"), ("оплат", "payment"), ("брал", "loan"), ("брали", "loan"), ("выдач", "loan"), ("выдавал", "loan"), ("оцен", "grade mark result"), ("продав", "seller"), ("склад", "warehouse"), ("отправ", "shipment"), ("отгруз", "shipment"), ("поставок", "supply supplie"), ("маршрут", "route"),
          ("отзыв", "review"), ("ходил", "visit appointment"), ("обращал", "visit appointment"), ("приходил", "visit appointment"), ("платеж", "payment"), ("ресторан", "restaurant"), ("блюд", "dish"),
          ("тренер", "trainer coach"), ("кафе", "cafe restaurant"), ("магазин", "shop store"), ("сеанс", "session"), ("билет", "ticket"), ("поставк", "supply supplie"), ("поставля", "supply supplie"), ("постав", "supply supplie"), ("урок", "lesson"), ("учител", "teacher"), ("преподавател", "teacher"), ("оценк", "grade mark result"))
@@ -60,7 +60,7 @@ def _singular(table):
 
 def _schema(norm):
     found = {}
-    for m in re.finditer(r"\b([a-z_]{3,})\s*\(([a-z_ ,]+)\)", norm):
+    for m in re.finditer(r"\b([a-z_]{3,})\s*[(\[]([a-z_ ,]+)[)\]]", norm):
         found[m[1]] = [c.strip() for c in m[2].split(",") if c.strip()]
     for m in re.finditer(r"\(([a-z_]{3,})\s*:\s*([a-z_ ,]+)\)", norm):
         found.setdefault(m[1], [c.strip() for c in m[2].split(",") if c.strip()])
@@ -251,10 +251,30 @@ def _build3(norm, prev):
     if len(sch) < 3:
         return None
     st = {"schema": sch, "table": next(iter(sch)), "where": [], "three": True}
+    if "goals" in sch:
+        norm = re.sub(r"бомбардир\w*", "игроков по числу голов", norm)
     old = prev if prev and prev.get("three") and not _schema(norm) else {}
     if not _schema(norm) and not old:
         return None
     tf = lambda w: _table_for(st, w)
+    # «а только пользователи из казахстана» right after an anti-join: keep it, add the filter.
+    if old.get("anti") and re.search(r"\bтолько\b", norm) and not re.search(r"сколько|сумм|выручк|средн|топ", norm):
+        ga_ = old["g"]
+        mf_ = re.search(r"\b(?:из|в) ([а-я]{4,})\b", norm)
+        if mf_:
+            w_ = mf_[1]
+            if "country" in sch[ga_] and not "city" in sch[ga_] or re.search(r"стан\w*$|ии$|росси|китая|турци", w_):
+                if "country" in sch[ga_]:
+                    val_ = (w_[:-1] + "я" if w_.endswith("ии") else w_[:-1] if w_.endswith("а") else w_).capitalize()
+                    cond_ = f"g.country = '{val_}'"
+                else:
+                    cond_ = None
+            else:
+                cond_ = f"g.city = '{_city(w_)}'" if "city" in sch[ga_] else None
+            if cond_:
+                fk_ = re.search(r"x\.(\w+) = g\.id", old["anti"])[1]
+                st.update(g=ga_, x=old.get("x"), money=None, anti=old["anti"])
+                return f"{old['anti']} WHERE x.{fk_} IS NULL AND {cond_}; " + TAILS[len(norm) % len(TAILS)], st
     words = re.findall(r"[а-я]{4,}", norm)
     # The entity rows are about.
     g = None
@@ -321,7 +341,7 @@ def _build3(norm, prev):
     elif not x and not money:
         x, money = old.get("x"), old.get("money") if re.search(r"популярн|топ|больше всего|чаще|активн|меньше всего", norm) or not re.search(r"без|нет |ни разу", norm) else None
     # Anti-join: «рестораны без заказов».
-    aj = re.search(r"\bбез (?:единого |единой |одного |одной )?(?:[а-я]+(?:ого|ой|ых) )?([а-я]{4,})|\bнет (?:ни одного |ни одной )?([а-я]{4,})|ни разу не (?:было |были |был |делали |оформляли )?([а-я]{4,})|\bни одно(?:й|го) ([а-я]{4,})|никто не ([а-я]{4,})|не было (?:ни одного |ни одной )?([а-я]{4,})", norm)
+    aj = re.search(r"\bбез (?:единого |единой |одного |одной )?(?:[а-я]+(?:ого|ой|ых) )?([а-я]{4,})|\bнет (?:ни одного |ни одной )?([а-я]{4,})|ни разу не (?:было |были |был |делали |оформляли )?([а-я]{4,})|\bни одно(?:й|го) ([а-я]{4,})|никто не ([а-я]{4,})|ни на (?:что|кого|один|одну|одно) (?:\w+ )?не ([а-я]{4,})|не было (?:ни одного |ни одной )?([а-я]{4,})", norm)
     if aj and g:
         child = tf(next(v for v in aj.groups() if v))
         p_ = _path(sch, g, child) if child and child != g else None
@@ -330,7 +350,7 @@ def _build3(norm, prev):
             if len(p_) == 2:
                 fk = f"{_singular(g)}_id" if f"{_singular(g)}_id" in sch[child] else None
                 if fk:
-                    st.update(g=g, x=child, money=None)
+                    st.update(g=g, x=child, money=None, anti=f"SELECT g.* FROM {g} g LEFT JOIN {child} x ON x.{fk} = g.id")
                     mo_ = next((i for i, mo in enumerate(MONTHS) if re.search(r"(?:за|в) " + mo, norm)), None)
                     dc_ = next((c for c in sch[child] if re.search(r"(?:_at|_date|_on)$|^date$|^check_in$", c)), None)
                     extra_ = f" AND EXTRACT(MONTH FROM x.{dc_}) = {mo_ + 1}" if mo_ is not None and dc_ else ""
@@ -446,6 +466,11 @@ def _build3(norm, prev):
     p_ = _path(sch, g, reach) if reach != g else [g]
     if not p_:
         return None
+    # «выручка по тарифам»: the price sits on the entity itself, so the rows that bring money are its children.
+    if p_ == [g] and money in ("revenue", "amount") and expr and len(expr) == 2 and expr[1] == g:
+        kid_ = next((t for t in sch if t != g and f"{_singular(g)}_id" in sch[t]), None)
+        if kid_:
+            p_ = [g, kid_]
     if expr and len(expr) == 4 and expr[1] not in p_:
         p_ = p_ + [expr[1]] if _path(sch, p_[-1], expr[1]) and len(_path(sch, p_[-1], expr[1])) == 2 else p_
     # A filter column outside the path («только группа ис-21», «клиники в астане»): extend the path from its end.
