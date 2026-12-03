@@ -13,6 +13,7 @@ DEFAULT_COLS = {"patients": ["id", "name", "age", "diagnosis"], "schedule": ["da
                 "clients": ["id", "name", "city"], "customers": ["id", "name", "city"], "reviews": ["product_id", "rating", "text"],
                 "tickets": ["film", "price", "sold_at"], "grades": ["student", "subject", "mark"]}
 CONCEPTS = (("salary", r"зарплат|оклад|высокооплач|низкооплач", ["salary"]),
+            ("balance", r"баланс|остат\w* на счет", ["balance"]),
             ("amount", r"сумм|выручк|денег|кассов|оборот|чек", ["total", "amount", "sum", "revenue", "price"]),
             ("rating", r"рейтинг|оценен|оценк\w* товар", ["rating", "score", "stars"]),
             ("grade", r"балл|оценк|отметк|двоек|двойк|пятерк|троек|четверк", ["mark", "grade", "score", "gpa"]),
@@ -27,7 +28,7 @@ GROUP_WORDS = (("ученик", ["student", "student_id"]), ("студент", [
                ("учител", ["teacher", "teacher_id"]), ("преподавател", ["teacher", "teacher_id"]), ("групп", ["group_id", "group"]),
                ("магазин", ["shop_id", "store_id"]), ("стран", ["country"]), ("курс", ["course"]), ("врач", ["doctor", "doctor_id"]),
                ("статус", ["status"]), ("месяц", ["month"]), ("пользовател", ["user_id"]))
-NUMERIC = ("price", "total", "amount", "salary", "mark", "grade", "rating", "score", "gpa", "age", "year", "pages", "stock", "quantity", "cost", "sum")
+NUMERIC = ("price", "total", "amount", "salary", "balance", "mark", "grade", "rating", "score", "gpa", "age", "year", "pages", "stock", "quantity", "cost", "sum")
 # Russian nouns -> English table stems, to find the table a word is about.
 RU_EN = (("курьер", "courier"), ("читател", "reader"), ("врач", "doctor"), ("доктор", "doctor"), ("номер", "room"), ("комнат", "room"),
          ("гост", "guest"), ("клиент", "member client customer"), ("участник", "member"), ("посетител", "member visitor"), ("студент", "student"),
@@ -77,6 +78,10 @@ def _schema(norm):
         found.setdefault(m[1], [c.strip() for c in m[2].split(",") if c.strip()])
     for m in re.finditer(r"\b([a-z_]{3,})\s+с (?:полями|колонками|столбцами)\s+((?:[a-z_]+ )+[a-z_]+)\b", norm):
         found.setdefault(m[1], m[2].split())
+    # Lines glued by normalisation: «clients: id, name, city accounts: id, client_id, balance».
+    if found:
+        for m in re.finditer(r"(?<=[a-z_]) ([a-z_]{3,})\s*:\s*((?:[a-z_]+\s*,\s*)+[a-z_]+)", norm):
+            found.setdefault(m[1], [c.strip() for c in m[2].split(",") if c.strip()])
     return found
 
 
@@ -348,7 +353,7 @@ def _build3(norm, prev, min_tables=3):
         money = None
     elif re.search(r"выручк|доход|заработ|кассов|оборот", norm):
         money = "revenue"
-    elif re.search(r"сумм\w*|оплат\w*|потратил|платил|денег|бюджет|зарплат|фонд оплат", norm):
+    elif re.search(r"сумм\w*|оплат\w*|потратил|платил|денег|бюджет|зарплат|баланс|фонд оплат", norm):
         money = "amount"
     if re.search(r"\bтолько\b", norm) and old and not x and not money:
         x, money = old.get("x"), old.get("money")
@@ -445,7 +450,7 @@ def _build3(norm, prev, min_tables=3):
         price_t = next((t for t in sch if "price" in sch[t]), None)
         qty_t = next((t for t in sch if "quantity" in sch[t] or "qty" in sch[t] or "nights" in sch[t]), None)
         amt_t = next((t for t in sch if any(c in sch[t] for c in ("amount", "total", "sum", "cost"))), None)
-        for kw_, col_ in (("зарплат|оклад", "salary"), ("бюджет", "budget")):
+        for kw_, col_ in (("зарплат|оклад", "salary"), ("бюджет", "budget"), ("баланс", "balance")):
             if re.search(kw_, norm):
                 amt_t = next((t for t in sch if col_ in sch[t]), amt_t)
         ex_ = re.search(r"\b([a-z_]+)\s*\*\s*([a-z_]+)\b", norm)
@@ -846,7 +851,7 @@ def _build_core(norm, prev=None):
         st["group"] = new_group
         if st.get("join") == "groups":
             st.pop("join", None)
-        elif st.get("join") and new_group in _cols(st, table) and new_group not in NAME_COLS and not _mentions_child(st, norm) and not re.search(r"ни разу|без ", norm) and (st.get("col") or "*") not in _cols(st, st["join"]):
+        elif st.get("join") and new_group in _cols(st, table) and new_group not in NAME_COLS and not _mentions_child(st, norm) and not re.search(r"ни разу|без ", norm) and (st.get("col") or "*") not in _cols(st, st["join"]) and (concept or "*") not in _cols(st, st["join"]):
             st.pop("join", None)
 
     # Aggregates.
@@ -912,7 +917,7 @@ def _build_core(norm, prev=None):
     m = re.search(r"(дороже|дешевле|старше|младше) (\d+)", norm)
     if m:
         add_where(f"{_resolve(st, ['age']) or 'age' if m[1] in ('старше', 'младше') else _resolve(st, ['price', 'cost', 'total']) or 'price'} {'>' if m[1] in ('дороже', 'старше') else '<'} {m[2]}")
-    m = re.search(r"(зарплат\w*|окладом|цен\w*|возраст\w*|балл\w*|стоимост\w*|страниц\w*|сумм\w*|рейтинг\w*)\s+(?:\w+ )?(больше|меньше|выше|ниже|от|до|свыше|не меньше|не больше) (\d+(?:[.,]\d+)?)", norm)
+    m = re.search(r"(зарплат\w*|окладом|баланс\w*|цен\w*|возраст\w*|балл\w*|стоимост\w*|страниц\w*|сумм\w*|рейтинг\w*)\s+(?:\w+ )?(больше|меньше|выше|ниже|от|до|свыше|не меньше|не больше) (\d+(?:[.,]\d+)?)", norm)
     if m and not having_m:
         col = _concept_col(st, m[1]) or "price"
         add_where(f"{col} {'<' if m[2] in ('меньше', 'ниже', 'до', 'не больше') else '>'} {m[3].replace(',', '.')}")
