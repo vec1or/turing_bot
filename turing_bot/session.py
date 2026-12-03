@@ -106,6 +106,14 @@ LEGEND_ATTRS = tuple((re.compile(a), re.compile(t), r) for a, t, r in (
 OWN_WORDS = re.compile(r"\bя (?:же |ведь |тебе )?(?:сказал\w*|говорил\w*|написал\w*|спрашивал\w*|спросил\w*|имел\w* в виду|про \w+ спрашивал\w*)\b|\bя (?:же )?про (?!себя)\w{3,}(?: \w+)? (?:спрашивал|говорил|писал)")
 # (topic of the previous answer, follow-up question, reply) for short chains inside a round.
 CHAIN_FOLLOW_UPS = tuple((re.compile(a), re.compile(q), r) for a, q, r in (
+    (r"сфоткать", r"^(?:а )?скинешь\W*$", "Ага, после феста скину, напомни только)"),
+    (r"ержан талгатович", r"(?:он )?(?:еще|ещё|до сих пор) ведет", "Вроде ведёт, да. У младших курсов тоже."),
+    (r"маме, она переживает", r"^(?:а )?что (?:\w+ )?(?:напишешь|скажешь)\W*$", "Что всё нормально, живой, и что скоро поем)"),
+    (r"фибоначчи|подзадачи", r"пример", "Рюкзак или подсчёт путей в сетке. Ну и тот же Фибоначчи."),
+    (r"не выиграли|хакатон", r"^(?:а )?что делали\W*$|что (?:\w+ )?(?:там )?делали", "Приложение для записи в столовку, за 48 часов. Данияр с бэком помогал."),
+    (r"не выиграли|в столовку", r"выиграл\w*", "Не, я ж говорю, не выиграли. Но опыт и Данияр — уже неплохо)"),
+    (r"не выиграли|в столовку|хакатон", r"посоветуешь|совет", "Иди с командой, где есть дизайнер, и не пытайся сделать всё. Одну фичу, но рабочую."),
+    (r"60 тысяч|по 30 с носа", r"на правом|у вас", "Мы как раз на правом, 60 за комнату на двоих. На левом дороже."),
     (r"гуляю в наушниках|звоню маме", r"^(?:а )?(?:помогает|и как|работает)\W*$", "Обычно да. Ну или хотя бы отвлекает)"),
     (r"кофейне у универа|не сижу особо", r"(?:что|чего) (?:\w+ )?(?:там )?(?:берешь|пьешь|заказываешь)", "Раф или какао. Кофе не очень люблю, честно)"),
     (r"главное, чтобы ботом|это же игра", r"отметишь|(?:а )?если не выберут", "Шаурмой с Ерланом, как обычно)"),
@@ -768,6 +776,9 @@ class Session:
         self.first_answer = None
         self.user_name = None
         self.repeat_phrase = None
+        self.repeat_list = None
+        self.user_female = False
+        self.name_female = False
         self.recalled_target = None
         self.history.clear()
         self.persona.reset()
@@ -956,6 +967,9 @@ class Session:
     def _candidates(self, question):
         norm_pin = question.casefold().replace("ё", "е").rstrip(" ?!.")
         last_a_pin = self.turns[-1][1] if self.turns else ""
+        sql_first_ = sql_answer(norm_pin) or (sql_answer("запрос " + norm_pin) if "SELECT" in last_a_pin and len(norm_pin.split()) <= 12 else None)
+        if sql_first_:
+            yield "profile", sql_first_, None
         if "O(" in last_a_pin and len(norm_pin.split()) <= 7 and re.match(r"^(?:а |и )", norm_pin):
             cx_ = complexity_answer(norm_pin)
             if cx_:
@@ -970,14 +984,18 @@ class Session:
             sql_ = sql_answer("запрос " + self.turns[-1][0].casefold() + " " + norm_pin)
             if sql_:
                 yield "follow-up", sql_, None
-        offer_ = re.search(r"\b(?:принести|принесу|сделать|сделаю|налить|налью|передать|передам|подать|подам|дать|дам|захватить|захвачу|найти|поискать|поменять)\b", norm_pin)
+        offer_ = None if re.search(r"за (?:\w+ )?ответ|оценк|балл", norm_pin) else re.search(r"\b(?:принести|принесу|сделать|сделаю|налить|налью|передать|передам|подать|подам|дать|дам|захватить|захвачу|найти|поискать|поменять|сбегаю|сбегать|сгоняю|сгонять|одолжить|одолжу|заменить|заменю|поставлю|поставить|подложу|подложить|подогнать|подгоню|организовать|организую|открыть|открою|включить|включу|выключить|выключу)\b", norm_pin) or re.fullmatch(r"(?:а |может )?(?:тебе )?\w+(?: \w+)? (?:нужн\w*|надо|не нужн\w*|хочешь|будешь)(?: тебе)?", norm_pin)
         pinned_hit_ = any(expr_.search(norm_pin) for expr_, _ in (self.profile.pinned if isinstance(getattr(self.profile, "pinned", None), tuple) else ()))
-        if (offer_ and not pinned_hit_ and len(norm_pin.split()) <= 12 and re.search(r"\bтебе\b|\bможет\b|\bдавай\b|\bхочешь\b|\bнужно\b|\bнадо\b|\bбудешь\b|^(?:а )?\w+ (?:принести|налить|передать|захватить)\b", norm_pin)
+        if (offer_ and not pinned_hit_ and len(norm_pin.split()) <= 12 and re.search(r"\bтебе\b|\bдля тебя\b|\bможет\b|\bмогу\b|\bдавай\b|\bхочешь\b|\bнужн\w*\b|\bнадо\b|\bбудешь\b|\bесли надо\b|^(?:а )?\w+ (?:принести|налить|передать|захватить)\b", norm_pin)
                 and not re.search(r"\b(?:ты|мне|мы|он|она|я)\b (?:\w+ )?(?:не )?(?:принес|сделал|купил|взял|дал|налил)|почему|зачем|что (?:ты )?(?:бы )?(?:сделал|купил|можно)|сколько|как |кому|задач|код|программ|функци|сайт|проект|лаб", norm_pin)):
-            if re.search(r"чай|кофе|вод|сок|попить|печень|шоколад|конфет|бутер|поесть|покушать|перекус|яблок|еды|орешк|самс", norm_pin):
-                yield "profile", "Да, давай, если не сложно) Спасибо большое.", None
+            said_ = {a_ for _, a_ in self.history}
+            if not re.search(r"\?|\bок\b|можно|нужн|хочешь|будешь|может|давай", norm_pin + ("?" if question.rstrip().endswith("?") else "")):
+                pool_ = ("Спасибо большое)", "Ой, спасибо, буду ждать)", "Спасибо, ты лучший)")
+            elif re.search(r"чай|кофе|вод|сок|попить|печень|шоколад|конфет|бутер|поесть|покушать|перекус|яблок|еды|орешк|самс|зарядк|салфет|ручк|окн|кондиционер|стул|подушк|плед|стакан", norm_pin):
+                pool_ = ("Да, давай, если не сложно) Спасибо большое.", "О, было бы супер, спасибо)", "Давай, не откажусь) Спасибо!")
             else:
-                yield "profile", "Не, спасибо, мне норм) Но приятно, что предложил.", None
+                pool_ = ("Не, спасибо, мне норм) Но приятно, что предложил.", "Да не, всё нормально, спасибо)", "Не надо, спасибо, я в порядке)")
+            yield "profile", next((t_ for t_ in pool_ if t_ not in said_), pool_[0]), None
         for expr_, text_ in getattr(self.profile, "pinned", None) if isinstance(getattr(self.profile, "pinned", None), tuple) else ():
             if expr_.search(norm_pin):
                 yield "profile", text_, None
@@ -3501,7 +3519,7 @@ class Session:
         q = question.strip()
         ql = q.casefold().replace("ё", "е")
         text = None
-        m = re.match(r"^(?:а )?(?:теперь )?(?:повтори|напиши|скажи|продублируй|перепиши|скопируй|напечатай)(?: за мной)?(?: (?:слово в слово|дословно|точно|в точности|как есть))?\s*[:—-]\s*[\"«]?(.{2,120}?)[\"»]?[.!?]?\s*$", q, re.I)
+        m = re.match(r"^(?:а )?(?:теперь )?(?:повтори|напиши|скажи|продублируй|перепиши|скопируй|напечатай)(?: за мной)?(?: (?:мою|эту|мои|мое|мой) (?:фразу|слова|предложение|текст))?(?: (?:слово в слово|дословно|точно|в точности|как есть|один в один))?\s*[:—-]\s*[\"«]?(.{2,120}?)[\"»]?[.!?]?\s*$", q, re.I)
         if m:
             self.repeat_phrase = m[1].strip()
             text = self.repeat_phrase[:1].upper() + self.repeat_phrase[1:]
@@ -3513,6 +3531,58 @@ class Session:
             src_ = re.sub(r"\bмы\b", "вы", src_, flags=re.I)
             src_ = re.sub(r"\bя\b", "ты", src_, flags=re.I)
             text = "Короче, " + src_[:1].lower() + src_[1:] + ". Бывает)"
+        elif getattr(self, "repeat_phrase", None) and re.search(r"помен\w* (?:\w+ )?местами|в обратном порядке|задом наперед (?:фраз|слов)|наоборот (?:фраз|слов)|(?:фраз|слов)\w* наоборот", ql) and len(ql) < 70 and not re.search(r"слово [а-яё]{3,}\W*$", ql):
+            text = " ".join(reversed(self.repeat_phrase.split()))
+            text = text[:1].upper() + text[1:]
+        elif getattr(self, "repeat_phrase", None) and re.search(r"маленьки\w* букв|строчны\w*|без пробелов", ql) and len(ql) < 80:
+            text = self.repeat_phrase.lower()
+            if "без пробел" in ql:
+                text = text.replace(" ", "")
+        elif getattr(self, "repeat_phrase", None) and re.search(r"кажд\w* слов\w* с (?:большой|заглавной)", ql):
+            text = " ".join(w[:1].upper() + w[1:] for w in self.repeat_phrase.split())
+        elif re.search(r"слово (?:\w+ )?из (\d+|двух|трех|четырех|пяти|шести|семи|восьми|девяти|десяти) букв", ql):
+            n_ = re.search(r"из (\d+|двух|трех|четырех|пяти|шести|семи|восьми|девяти|десяти) букв", ql)[1]
+            n_ = int(n_) if n_.isdigit() else {"двух": 2, "трех": 3, "четырех": 4, "пяти": 5, "шести": 6, "седьми": 7, "семи": 7, "восьми": 8, "девяти": 9, "десяти": 10}[n_]
+            word_ = {2: "ум", 3: "кот", 4: "зима", 5: "шапка", 6: "шаурма", 7: "телефон", 8: "интернет", 9: "компьютер", 10: "математика"}.get(n_)
+            if word_:
+                text = f"«{word_[:1].upper() + word_[1:]}». {n_}, посчитал)"
+        elif re.search(r"по алфавиту|в алфавитном порядке", ql) and re.search(r"[:,] ?[а-яё]+, [а-яё]+", ql):
+            items_ = [w.strip(" .!") for w in re.split(r",\s*|\s+и\s+", re.split(r"[:]", ql, 1)[-1] if ":" in ql else re.sub(r"^.*?(?:слова|по алфавиту)\s*", "", ql)) if w.strip(" .!")]
+            items_ = [w for w in items_ if re.fullmatch(r"[а-яё]+", w)]
+            if len(items_) >= 2:
+                self.repeat_list = sorted(items_)
+                text = ", ".join(self.repeat_list).capitalize() + "."
+        elif getattr(self, "repeat_list", None) and re.search(r"в обратном порядке|наоборот|с конца", ql) and len(ql) < 50:
+            text = ", ".join(reversed(self.repeat_list)).capitalize() + "."
+        elif re.search(r"(?:три|3|пару|два|2) (?:\w+ )?город\w* (?:\w+ )?(?:казахстана )?на (?:букву )?[«\"]?([а-я])\b", ql):
+            letter_ = re.search(r"на (?:букву )?[«\"]?([а-я])\b", ql)[1]
+            cities_ = {"а": "Астана, Алматы, Актобе", "к": "Караганда, Костанай, Кокшетау", "т": "Тараз, Талдыкорган, Туркестан", "с": "Семей, Сатпаев, Степногорск",
+                       "п": "Павлодар, Петропавловск, Приозёрск", "у": "Уральск, Усть-Каменогорск, Узынагаш", "ш": "Шымкент, Шахтинск, Шу", "ж": "Жезказган, Жанаозен, Жаркент"}.get(letter_)
+            if cities_:
+                text = cities_ + "."
+        elif re.search(r"рифм\w* (?:\w+ )?(?:к|на) (?:слову )?[«\"]?([а-яё]+)", ql):
+            w_ = re.search(r"рифм\w* (?:\w+ )?(?:к|на) (?:слову )?[«\"]?([а-яё]+)", ql)[1]
+            rhymes_ = {"ест": "тест, квест, жест", "ота": "работа, суббота, забота", "ать": "спать, гулять, сдать", "ия": "сессия, стипендия, депрессия",
+                       "ка": "пара, но это не точно)", "ом": "дом, ком, том", "ой": "домой, зимой, порой", "ир": "мир, пир, кефир", "ан": "план, экран, диван"}
+            hit_ = next((v for k, v in rhymes_.items() if w_.endswith(k)), None)
+            if hit_:
+                text = hit_[:1].upper() + hit_[1:] + ("" if hit_.endswith(")") else ". Больше не придумал)")
+        elif re.search(r"сократи\w* (?:\w+ )?(?:фразу )?.{3,80} до (?:двух|трех|одного|2|3|1) слов", ql):
+            phrase_ = re.search(r"сократи\w* (?:\w+ )?(?:фразу )?[«\"]?(.{3,80}?)[»\"]? до (двух|трех|одного|2|3|1) слов", ql)
+            n_ = {"двух": 2, "трех": 3, "одного": 1}.get(phrase_[2]) or int(phrase_[2])
+            words_ = [w for w in re.findall(r"[а-яё]+", phrase_[1]) if w not in ("я", "ты", "мы", "он", "она", "сегодня", "очень", "просто", "так", "уже", "ну")] or re.findall(r"[а-яё]+", phrase_[1])
+            text = " ".join(words_[-n_:]).capitalize() + "."
+        elif re.search(r"сколько (?:\w+ )?гласных (?:\w+ )?(?:в )?(?:слове )?[«\"]?([а-яё]+)", ql):
+            w_ = re.search(r"сколько (?:\w+ )?гласных (?:\w+ )?(?:в )?(?:слове )?[«\"]?([а-яё]+)", ql)[1]
+            text = f"{len(re.findall(r'[аеёиоуыэюя]', w_))}, если не сбился)"
+        elif re.search(r"римск\w* (?:цифр\w*)", ql) and re.search(r"\b(\d{1,4})\b", ql):
+            n_ = int(re.search(r"\b(\d{1,4})\b", ql)[1])
+            if 0 < n_ < 4000:
+                out_, rest_n = "", n_
+                for v_, r_ in ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")):
+                    while rest_n >= v_:
+                        out_ += r_; rest_n -= v_
+                text = f"{out_}. Спасибо истории в школе)"
         elif re.search(r"без гласных", ql):
             word_ = re.search(r"(?:слово |напиши )[«\"]?([а-яёa-z]{3,})[»\"]? без гласных|без гласных[:,]? [«\"]?([а-яёa-z]{3,})", ql)
             if word_:
