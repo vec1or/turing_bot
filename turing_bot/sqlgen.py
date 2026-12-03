@@ -22,7 +22,7 @@ CONCEPTS = (("salary", r"зарплат|оклад|высокооплач|низ
             ("pages", r"страниц", ["pages"]))
 GROUP_WORDS = (("ученик", ["student", "student_id"]), ("студент", ["student_id", "student"]), ("товар", ["product_id", "product", "category"]),
                ("фильм", ["film", "film_id", "movie"]), ("автор", ["author", "author_id"]), ("город", ["city"]), ("категори", ["category", "category_id"]),
-               ("отдел", ["department", "department_id"]), ("диагноз", ["diagnosis"]), ("клиент", ["client_id", "customer_id"]),
+               ("отдел", ["department", "dept", "department_id", "dept_id"]), ("диагноз", ["diagnosis"]), ("клиент", ["client_id", "customer_id"]),
                ("покупател", ["customer_id", "client_id"]), ("предмет", ["subject"]), ("кабинет", ["room"]), ("дн", ["day"]), ("день", ["day"]),
                ("учител", ["teacher", "teacher_id"]), ("преподавател", ["teacher", "teacher_id"]), ("групп", ["group_id", "group"]),
                ("магазин", ["shop_id", "store_id"]), ("стран", ["country"]), ("курс", ["course"]), ("врач", ["doctor", "doctor_id"]),
@@ -35,15 +35,15 @@ RU_EN = (("курьер", "courier"), ("читател", "reader"), ("врач",
          ("брон", "booking reservation"), ("посещени", "visit"), ("визит", "visit"), ("прием", "appointment visit"), ("запис", "appointment"),
          ("экзамен", "exam result"), ("продаж", "order_item sale order"), ("продан", "order_item sale"), ("покуп", "order_item order purchase"),
          ("сотрудник", "employee"), ("работник", "employee"), ("пользовател", "user"), ("покупател", "customer client"), ("автор", "author"), ("фильм", "film movie"),
-         ("пациент", "patient"), ("отдел", "department"), ("курс", "course"), ("поездк", "trip ride"), ("водител", "driver"), ("рейс", "flight"),
+         ("пациент", "patient"), ("отдел", "department"), ("отел", "hotel"), ("гостиниц", "hotel"), ("курс", "course"), ("поездк", "trip ride"), ("водител", "driver"), ("рейс", "flight"),
          ("пассажир", "passenger"), ("игрок", "player"), ("команд", "team"), ("матч", "match game"), ("сообщени", "message"), ("пост", "post"),
-         ("коммент", "comment"), ("лайк", "like"), ("оплат", "payment"), ("продав", "seller"), ("склад", "warehouse"), ("отправ", "shipment"), ("отгруз", "shipment"), ("поставок", "supply supplie"), ("маршрут", "route"),
+         ("играл", "match game"), ("игр", "game"), ("коммент", "comment"), ("лайк", "like"), ("оплат", "payment"), ("продав", "seller"), ("склад", "warehouse"), ("отправ", "shipment"), ("отгруз", "shipment"), ("поставок", "supply supplie"), ("маршрут", "route"),
          ("отзыв", "review"), ("ходил", "visit appointment"), ("обращал", "visit appointment"), ("приходил", "visit appointment"), ("платеж", "payment"), ("ресторан", "restaurant"), ("блюд", "dish"),
          ("тренер", "trainer coach"), ("кафе", "cafe restaurant"), ("магазин", "shop store"), ("сеанс", "session"), ("билет", "ticket"), ("поставк", "supply supplie"), ("поставля", "supply supplie"), ("постав", "supply supplie"), ("урок", "lesson"), ("учител", "teacher"), ("преподавател", "teacher"), ("оценк", "grade mark result"))
 COL_WORDS = (("тип", ["type", "room_type", "kind"]), ("тариф", ["plan", "tariff"]), ("специальност", ["specialty", "speciality", "specialization"]),
              ("категори", ["category", "category_id"]), ("город", ["city"]), ("жанр", ["genre"]), ("предмет", ["subject"]), ("статус", ["status"]),
-             ("групп", ["group_name", "group_id", "group"]), ("адрес", ["address"]), ("стран", ["country"]), ("отдел", ["department", "department_id"]), ("зал", ["hall", "room"]))
-NAME_COLS = ("name", "full_name", "title", "number", "username", "guest_name", "login", "email")
+             ("групп", ["group_name", "group_id", "group"]), ("адрес", ["address"]), ("стран", ["country"]), ("отдел", ["department", "dept", "department_id", "dept_id"]), ("зал", ["hall", "room"]))
+NAME_COLS = ("name", "full_name", "title", "nickname", "number", "username", "guest_name", "login", "email")
 MONTHS = ("январ", "феврал", "март", "апрел", "ма[йя]", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр")
 SUBJECTS = {"математик": "математика", "физик": "физика", "информатик": "информатика", "истори": "история", "хими": "химия", "биологи": "биология",
             "английск": "английский", "литератур": "литература", "русск": "русский", "казахск": "казахский"}
@@ -64,8 +64,10 @@ def _schema(norm):
         found[m[1]] = [c.strip() for c in m[2].split(",") if c.strip()]
     for m in re.finditer(r"таблиц\w*\s+([a-z_]{3,})\s*(?:с (?:полями|колонками|столбцами)|:|—|-)?\s*((?:[a-z_]+\s*,\s*)+[a-z_]+)", norm):
         found.setdefault(m[1], [c.strip() for c in m[2].split(",") if c.strip()])
-    for m in re.finditer(r"(?:^|[.;:]\s*|\bесть\s+|\bи\s+)([a-z_]{3,})\s*(?::|—|-|с (?:полями|колонками|столбцами))\s*((?:[a-z_]+\s*,\s*)+[a-z_]+)", norm):
+    for m in re.finditer(r"(?:^|[.;:]\s*|\bесть\s+|\bи\s+|(?:^|\s)[-•*]\s*|,\s*)([a-z_]{3,})\s*(?::|—|-|с (?:полями|колонками|столбцами))\s*((?:[a-z_]+\s*,\s*)+[a-z_]+)", norm):
         found.setdefault(m[1], [c.strip() for c in m[2].split(",") if c.strip()])
+    for m in re.finditer(r"\b([a-z_]{3,})\s+с (?:полями|колонками|столбцами)\s+((?:[a-z_]+ )+[a-z_]+)\b", norm):
+        found.setdefault(m[1], m[2].split())
     return found
 
 
@@ -263,7 +265,7 @@ def _build3(norm, prev):
     g = g or old.get("g")
     # «Выручка по жанрам»: a column, not an entity.
     gcol = None
-    m = re.search(r"(?:кажд\w+|по|для) ([а-я]{3,})", norm) or re.search(r"^(?:а )?(?:какой|какая|какое|какие|в каком|в какой) ([а-я]{3,})", norm.split(".")[-1].strip())
+    m = re.search(r"(?:кажд\w+|по|для) ([а-я]{3,})", norm) or re.search(r"^(?:а )?(?:какой|какая|какое|какие|в каком|в какой|из какого|из какой|из каких|в каких) ([а-я]{3,})", norm.split(".")[-1].strip())
     if m and re.search(re.escape(m[1]) + r"у? [а-я]{3,}", norm) and m[1].endswith("у") and not re.search(re.escape(m[1]) + r" (?:и|с|за|где|в|на)\b", norm):
         m = None
     if not m:
@@ -284,6 +286,9 @@ def _build3(norm, prev):
     m = re.search(r"(?:сколько|количеств\w*|число|числом) ((?:[а-я]+ ){0,3}[а-я]+)", norm)
     if m:
         x = next((tf(w) for w in m[1].split() if len(w) >= 4 and tf(w) and tf(w) != g), None)
+    m2 = re.search(r"(?:больше|меньше) всего ([а-я]{4,})", norm)
+    if not x and m2 and tf(m2[1]):
+        x = tf(m2[1])
     if re.search(r"средн|по рейтингу|по оценк|по баллам|по баллу", norm):
         money = "avg"
     elif re.search(r"проданн\w* штук|по количеству проданн|штук", norm):
@@ -357,10 +362,16 @@ def _build3(norm, prev):
     expr, reach = None, x
     if money:
         price_t = next((t for t in sch if "price" in sch[t]), None)
-        qty_t = next((t for t in sch if "quantity" in sch[t] or "qty" in sch[t]), None)
+        qty_t = next((t for t in sch if "quantity" in sch[t] or "qty" in sch[t] or "nights" in sch[t]), None)
         amt_t = next((t for t in sch if any(c in sch[t] for c in ("amount", "total", "sum"))), None)
+        ex_ = re.search(r"\b([a-z_]+)\s*\*\s*([a-z_]+)\b", norm)
+        if money == "revenue" and ex_:
+            t1_ = next((t for t in sch if ex_[1] in sch[t]), None)
+            t2_ = next((t for t in sch if ex_[2] in sch[t]), None)
+            if t1_ and t2_:
+                price_t, qty_t = t1_, t2_
         if money == "avg":
-            want = (["price", "cost"] if re.search(r"цен|стоим", norm) else ["distance", "distance_km"] if re.search(r"дистанц|расстоян|километр", norm) else ["weight"] if re.search(r"\bвес", norm) else ["rating", "stars"] if re.search(r"рейтинг", norm) else ["score", "mark", "grade"] if re.search(r"балл|оценк", norm)
+            want = (["score", "points"] if re.search(r"счет|очк", norm) else ["price", "cost"] if re.search(r"цен|стоим", norm) else ["distance", "distance_km"] if re.search(r"дистанц|расстоян|километр", norm) else ["weight"] if re.search(r"\bвес", norm) else ["rating", "stars"] if re.search(r"рейтинг", norm) else ["score", "mark", "grade"] if re.search(r"балл|оценк", norm)
                     else ["age"] if re.search(r"возраст", norm) else ["amount", "total", "price", "rating", "score"])
             t_ = next((t for c in want for t in sch if c in sch[t]), None)
             if t_:
@@ -371,13 +382,20 @@ def _build3(norm, prev):
         elif money == "revenue" and price_t and qty_t and price_t != qty_t:
             p1, p2 = _path(sch, g, price_t), _path(sch, g, qty_t)
             reach = qty_t if p2 and price_t in p2 else price_t if p1 and qty_t in p1 else qty_t
-            expr = ("price", price_t, "quantity" if "quantity" in sch[qty_t] else "qty", qty_t)
+            expr = (ex_[1] if ex_ and ex_[1] in sch[price_t] else "price", price_t, ex_[2] if ex_ and ex_[2] in sch[qty_t] else "quantity" if "quantity" in sch[qty_t] else "nights" if "nights" in sch[qty_t] else "qty", qty_t)
         else:
+            mn_ = re.search(r"(?:сумм\w*|по сумме|всего) ([а-я]{4,})", norm)
+            pref_t = tf(mn_[1]) if mn_ else None
+            sc_t = next((t for t in sch if "score" in sch[t] or "points" in sch[t]), None) if re.search(r"очк|счет|балл", norm) else None
+            if sc_t:
+                amt_t = sc_t
+            elif pref_t and any(c in sch[pref_t] for c in ("amount", "total", "sum", "price")):
+                amt_t = pref_t
             w_t = next((t for t in sch if "weight" in sch[t]), None) if re.search(r"\bвес", norm) else None
             d_t = next((t for t in sch if any(c in sch[t] for c in ("distance", "distance_km"))), None) if re.search(r"дистанц|расстоян|километр", norm) else None
             t_ = w_t or d_t or amt_t or price_t
             if t_:
-                c_ = next(c for c in ("weight", "distance", "distance_km", "amount", "total", "sum", "price") if c in sch[t_] and (c not in ("weight",) or w_t) and (not c.startswith("distance") or d_t))
+                c_ = next(c for c in ("score", "points", "weight", "distance", "distance_km", "amount", "total", "sum", "price") if c in sch[t_] and (c not in ("weight",) or w_t) and (not c.startswith("distance") or d_t))
                 reach, expr = t_, (c_, t_)
     if not reach:
         if re.search(r"популярн", norm) and old.get("x") and old.get("x") != g:
@@ -405,13 +423,19 @@ def _build3(norm, prev):
         agg, name = f"COUNT(DISTINCT {al[p_[-1]]}.id)", "cnt"
     else:
         agg, name = f"COUNT({al[p_[-1]]}.id)" if len(p_) > 1 else "COUNT(*)", "cnt"
+    if re.search(r"\bтолько\b", norm) and old.get("agg3") and not re.search(r"средн|сумм|выручк|количеств|сколько|оплат|очк|рейтинг", norm):
+        agg, name = old["agg3"]
+        if old.get("p3") and all(t in sch for t in old["p3"]):
+            p_ = old["p3"]
+            al = _aliases(p_)
+            frm = f"{p_[0]} {al[p_[0]]}" + "".join(f" JOIN {t} {al[t]} ON {_on(sch, p_[i-1], t, al)}" for i, t in enumerate(p_) if i >= 1)
     gname = gcol or _name_col(st, g) or "id"
     where = []
     if re.search(r"\bтолько\b", norm) and old:
         where = list(old.get("where3", []))
     m = re.search(r"\b(?:из|в) ([а-я]{4,})\b", norm)
     city_t = next((t for t in p_ if "city" in sch[t]), None)
-    if m and city_t and not re.match(r"(?:месяц|ноябр|декабр|январ|феврал|март|апрел|июн|июл|август|сентябр|октябр|таблиц|сумм|итог|целом|каждом)", m[1]):
+    if m and city_t and not re.match(r"(?:месяц|ноябр|декабр|январ|феврал|март|апрел|июн|июл|август|сентябр|октябр|таблиц|сумм|итог|целом|каждом|как|котор|сколь|одн|разн)", m[1]):
         where.append(f"{al[city_t]}.city = '{_city(m[1])}'")
     ctry_t = next((t for t in p_ if "country" in sch[t]), None)
     mc = re.search(r"\bиз ([а-я]{4,})\b", norm)
@@ -422,7 +446,7 @@ def _build3(norm, prev):
     if mm is not None:
         date_t, date_c = None, None
         for t in reversed(p_):
-            c = next((c for c in sch[t] if re.search(r"(?:_at|_date|_on|_time)$|^date$", c)), None)
+            c = next((c for c in sch[t] if re.search(r"(?:_at|_date|_on|_time)$|^date$|^check_in$|^start\w*$|^departure$", c)), None)
             if c:
                 date_t, date_c = t, c
                 break
@@ -435,14 +459,14 @@ def _build3(norm, prev):
     h = re.search(r"(больше|более|свыше|меньше|менее) (\d+|миллиона|миллион|тысячи|ста|сто)\b", norm)
     if h:
         sql += f" HAVING {agg} {'<' if h[1] in ('меньше', 'менее') else '>'} {NUMBERS.get(h[2], h[2])}"
-    lim = re.search(r"топ[- ]?(\d+)|первые (\d+)|(\d+) (?:самых|лучших)", norm)
+    lim = re.search(r"топ[- ]?(\d+)|первые (\d+)|(\d+) (?:самых|лучших)|лучши\w* (\d+)|(\d+) (?:первых|лучш\w*)", norm)
     if lim:
         sql += f" ORDER BY {name} DESC LIMIT {next(v for v in lim.groups() if v)}"
     elif re.search(r"популярн|больше всего|чаще всего|самы\w* (?:активн|больш|дорог)|лучш", norm) and not h:
         sql += f" ORDER BY {name} DESC" + ("" if re.search(r"\bкакие\b|самые|самых", norm) else " LIMIT 1")
     elif re.search(r"меньше всего|худш", norm) and not h:
         sql += f" ORDER BY {name} ASC LIMIT 1"
-    st.update(g=g, gcol=gcol, x=reach, money=money, where3=where)
+    st.update(g=g, gcol=gcol, x=reach, money=money, where3=where, agg3=(agg, name), p3=p_)
     return sql + "; " + TAILS[len(norm) % len(TAILS)], st
 
 
@@ -468,6 +492,12 @@ def build(norm, prev=None):
     if re.search(r"\bselect\b", norm):
         return None
     norm = re.sub(r"\b(?:общ\w+ )?объем\w*", "сумма", norm)
+    # «отдел с самой большой средней зарплатой» -> «средняя зарплата по отделам, самая большая».
+    plur_ = {"отдел": "отделам", "город": "городам", "категори": "категориям", "групп": "группам", "специальност": "специальностям", "жанр": "жанрам"}
+    norm = re.sub(r"(?:как\w+ |в каком |в какой |у какого |у какой )?(отдел|город|категори|групп|специальност|жанр)\w* (?:с|где|у которого|у которой|в котором|в которой) (?:самой |самым |самая |самый |наибольш\w* |наименьш\w* )?(больш|высок|низк|маленьк|наименьш|наибольш)\w* (средн\w*|сумм\w*|общ\w*) ([а-я]+)",
+                  lambda m_: f"{m_[3]} {m_[4]} по {plur_[m_[1]]}, сам{'ая больш' if m_[2] in ('больш', 'высок', 'наибольш') else 'ая маленьк'}ая", norm)
+    norm = re.sub(r"(\d+)\s*(?:млн|миллион\w*)", lambda m_: str(int(m_[1]) * 1000000), norm)
+    norm = re.sub(r"(\d+)\s*(?:тыс\w*)", lambda m_: str(int(m_[1]) * 1000), norm)
     if (_schema(norm) and len(_schema(norm)) >= 3) or (prev and prev.get("three")):
         r3 = _build3(norm, prev)
         if r3:
@@ -695,6 +725,8 @@ def build(norm, prev=None):
     if m and "teacher" in _cols(st, table):
         add_where(f"teacher = '{m[1].capitalize()}'")
     m = re.search(r"(?:из |в )?отдел\w* ([a-zа-я0-9-]{2,15})\b", norm)
+    if m and re.match(r"(?:где|как|котор|сколь|чей|чья|с|со|больше|меньше|самы|у)\w*$", m[1]):
+        m = None
     if m and m[1] not in ("по", "и", "с", "в", "у", "каждого", "каждом", "отдела", "отделам", "отделы"):
         add_where(f"department = '{m[1].upper() if len(m[1]) <= 3 else m[1]}'")
     m = re.search(r"автор\w* ([а-яa-z]{3,20})\b", norm)
@@ -702,7 +734,7 @@ def build(norm, prev=None):
         add_where(f"author = '{m[1].capitalize()}'")
     m = re.search(r"\bиз ([а-я]{4,})\b", norm)
     city_col = _resolve(st, ["city"])
-    if m and city_col and m[1] not in ("таблицы", "таблиц", "отдела", "базы", "этого", "них"):
+    if m and city_col and m[1] not in ("таблицы", "таблиц", "отдела", "базы", "этого", "них") and not re.match(r"(?:как|котор|сколь|чей|чьих|одн|разн|всех)", m[1]):
         add_where(f"city = '{m[1].capitalize()}'")
     m = re.search(r"без ([а-я]+)", norm)
     if m:
