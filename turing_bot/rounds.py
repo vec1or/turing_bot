@@ -123,6 +123,7 @@ FALLBACKS = (
     "Даже не знаю, что сказать. Это не ко мне, наверное.",
 )
 # A person asked about himself does not say «понятия не имею»; he shrugs it off.
+_USED = {}
 SELF_DODGES = (
     "Ой, это долгая история, в двух словах не расскажу)",
     "Да ничего особенного, если честно, обычная студенческая жизнь.",
@@ -409,6 +410,12 @@ class Abstentions:
                            ("Хм, тут я за них не скажу, надо у них самих спросить)", "Сложно так сразу сказать, я не всё про них знаю)"))
         if not topical and re.match(r"^(?:а |ну )?у тебя (?:\w+ )?есть\b", normalized.strip()):
             topical.extend(("Не, нету. А надо, что ли)", "Не, такого у меня нет.", "Не, такого нет."))
+        # A simple fact about himself (name, age, origin, studies) is never dodged: the general intro beats «сложно сказать».
+        if not topical and re.search(r"\b(?:ты|тебя|тебе|твой|твое|твоя|вы|вас|вам|ваш\w*)\b|\w+(?:ешь|ишь|ете|ите)\b", normalized) and re.search(
+                r"\bимя\b|\bимени\b|зовут|звать|\bлет\b|годик|годков|стукнуло|возраст|откуда|\bчей\b|родом|учишься|учитесь|науку|студент|изучаешь|изучаете|специальност|курс\b", normalized) and not re.search(
+                r"\b(?:мам|пап|сестр|брат|бабушк|дедушк|ерлан|данияр|друг|он|она|они|его|ее|их)\w*", normalized):
+            topical.extend(("Тимур я, 19 лет, второй курс ЕНУ, информационные системы. Сам из Караганды.",
+                            "Тимур, из Караганды. Девятнадцать, учусь в ЕНУ на информационных системах."))
         if not topical and re.search(r"\b(?:ты|тебя|тебе|тобой|твой|твоя|твое|твои|твоего|твоей)\b", normalized):
             topical.extend(SELF_DODGES)
         # At the stage nearly every question is about him; «погуглю» fits only a reference question.
@@ -421,6 +428,10 @@ class Abstentions:
             # A very long session used every dodge: start the rotation again rather than talk about «rounds».
             self.seen.difference_update(FALLBACKS)
             pool = [p for p in FALLBACKS if p not in self.seen] or list(FALLBACKS)
+        # Across screens and rounds the hall should not hear the same dodge twice: prefer the least used one.
+        least_ = min(_USED.get(p_, 0) for p_ in pool)
+        pool = [p_ for p_ in pool if _USED.get(p_, 0) == least_]
         answer = pool[key % len(pool)]
+        _USED[answer] = _USED.get(answer, 0) + 1
         self.seen.add(answer)
         return answer
