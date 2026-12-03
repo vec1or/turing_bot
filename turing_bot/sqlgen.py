@@ -60,8 +60,15 @@ def _singular(table):
 
 def _schema(norm):
     found = {}
+    # CREATE TABLE t (id INT, name TEXT, ...): the first word of each column definition.
+    for m in re.finditer(r"create table (?:if not exists )?([a-z_]{3,})\s*\(((?:[^()]|\([^()]*\))*)\)", norm):
+        found[m[1]] = [c.split()[0] for c in re.sub(r"\([^()]*\)", "", m[2]).split(",") if c.split() and re.match(r"[a-z_]+$", c.split()[0]) and c.split()[0] not in ("primary", "foreign", "constraint", "unique", "key")]
+    # Markdown rows: | authors | id, name, country |
+    for m in re.finditer(r"\|\s*([a-z_]{3,})\s*\|\s*((?:[a-z_]+\s*,\s*)+[a-z_]+)\s*\|", norm):
+        found.setdefault(m[1], [c.strip() for c in m[2].split(",") if c.strip()])
     for m in re.finditer(r"\b([a-z_]{3,})\s*[(\[]([a-z_ ,]+)[)\]]", norm):
-        found[m[1]] = [c.strip() for c in m[2].split(",") if c.strip()]
+        if m[1] not in found:
+            found[m[1]] = [c.split()[0] for c in m[2].split(",") if c.split()]
     for m in re.finditer(r"\(([a-z_]{3,})\s*:\s*([a-z_ ,]+)\)", norm):
         found.setdefault(m[1], [c.strip() for c in m[2].split(",") if c.strip()])
     for m in re.finditer(r"таблиц\w*\s+([a-z_]{3,})\s*(?:с (?:полями|колонками|столбцами)|:|—|-)?\s*((?:[a-z_]+\s*,\s*)+[a-z_]+)", norm):
@@ -261,7 +268,12 @@ def _build3(norm, prev):
     if old.get("anti") and re.search(r"\bтолько\b", norm) and not re.search(r"сколько|сумм|выручк|средн|топ", norm):
         ga_ = old["g"]
         mf_ = re.search(r"\b(?:из|в) ([а-я]{4,})\b", norm)
-        if mf_:
+        gr_ = re.search(r"групп\w* ([а-яa-z]{2,4}-?\d{1,3})\b", norm)
+        gcn_ = next((c for c in ("group_name", "group") if c in sch[ga_]), None)
+        if gr_ and gcn_:
+            st.update(g=ga_, x=old.get("x"), money=None, anti=old["anti"])
+            return f"{old['anti']} AND g.{gcn_} = '{gr_[1].upper()}'; " + TAILS[len(norm) % len(TAILS)], st
+        if mf_ and not gr_:
             w_ = mf_[1]
             if "country" in sch[ga_] and not "city" in sch[ga_] or re.search(r"стан\w*$|ии$|росси|китая|турци", w_):
                 if "country" in sch[ga_]:
@@ -272,9 +284,8 @@ def _build3(norm, prev):
             else:
                 cond_ = f"g.city = '{_city(w_)}'" if "city" in sch[ga_] else None
             if cond_:
-                fk_ = re.search(r"x\.(\w+) = g\.id", old["anti"])[1]
                 st.update(g=ga_, x=old.get("x"), money=None, anti=old["anti"])
-                return f"{old['anti']} WHERE x.{fk_} IS NULL AND {cond_}; " + TAILS[len(norm) % len(TAILS)], st
+                return f"{old['anti']} AND {cond_}; " + TAILS[len(norm) % len(TAILS)], st
     words = re.findall(r"[а-я]{4,}", norm)
     # The entity rows are about.
     g = None
@@ -283,7 +294,7 @@ def _build3(norm, prev):
             g = tf(m[1])
             break
     if not g:
-        lead = re.sub(r"^(?:а |и |ну |теперь |только |топ[- ]?\d+ |первые \d+ |лучш\w* (?:\d+ )?|худш\w* (?:\d+ )?|(?:самы\w*|самое|самая) (?:\w+ )?)+", "", norm.split(".")[-1].strip())
+        lead = re.sub(r"^(?:а |и |ну |теперь |только |как(?:ие|их|ой|ая|ое|ого|ую) |топ[- ]?\d+ |первые \d+ |лучш\w* (?:\d+ )?|худш\w* (?:\d+ )?|(?:самы\w*|самое|самая) (?:\w+ )?)+", "", norm.split(".")[-1].strip())
         lw = re.findall(r"[а-я]{4,}", lead)
         if lw and tf(lw[0]):
             g = tf(lw[0])
@@ -341,16 +352,22 @@ def _build3(norm, prev):
     elif not x and not money:
         x, money = old.get("x"), old.get("money") if re.search(r"популярн|топ|больше всего|чаще|активн|меньше всего", norm) or not re.search(r"без|нет |ни разу", norm) else None
     # Anti-join: «рестораны без заказов».
-    aj = re.search(r"\bбез (?:единого |единой |одного |одной )?(?:[а-я]+(?:ого|ой|ых) )?([а-я]{4,})|\bнет (?:ни одного |ни одной )?([а-я]{4,})|ни разу не (?:было |были |был |делали |оформляли )?([а-я]{4,})|\bни одно(?:й|го) ([а-я]{4,})|никто не ([а-я]{4,})|ни на (?:что|кого|один|одну|одно) (?:\w+ )?не ([а-я]{4,})|не было (?:ни одного |ни одной )?([а-я]{4,})", norm)
+    aj = re.search(r"\bбез (?:единого |единой |одного |одной )?(?:[а-я]+(?:ого|ой|ых) )?([а-я]{4,})|\bнет (?:ни одного |ни одной )?([а-я]{4,})|ни разу не (?:было |были |был |делали |оформляли )?([а-я]{4,})|\bни одно(?:й|го) ([а-я]{4,})|никто не ([а-я]{4,})|ни на (?:один|одну|одно) ([а-я]{4,})|ни на (?:что|кого|один|одну|одно) (?:\w+ )?не ([а-я]{4,})|не было (?:ни одного |ни одной )?([а-я]{4,})", norm)
     if aj and g:
         child = tf(next(v for v in aj.groups() if v))
+        if not child:
+            # «каких пациентов ни разу не принимали»: the verb names no table, so take the one that points at the entity.
+            child = next((t for t in sch if t != g and f"{_singular(g)}_id" in sch[t]), None)
+        sale_t = next((t for t in sch if re.match(r"(?:sales|sale|orders|order_items|purchases)$", t)), None)
+        if sale_t and child != sale_t and re.search(r"продан|продаж|купил|куплен|заказ", norm) and _path(sch, g, sale_t):
+            child = sale_t
         p_ = _path(sch, g, child) if child and child != g else None
         if p_ and len(p_) >= 2:
             al = _aliases(p_)
             if len(p_) == 2:
                 fk = f"{_singular(g)}_id" if f"{_singular(g)}_id" in sch[child] else None
                 if fk:
-                    st.update(g=g, x=child, money=None, anti=f"SELECT g.* FROM {g} g LEFT JOIN {child} x ON x.{fk} = g.id")
+                    st.update(g=g, x=child, money=None, anti=f"SELECT g.* FROM {g} g LEFT JOIN {child} x ON x.{fk} = g.id WHERE x.{fk} IS NULL")
                     mo_ = next((i for i, mo in enumerate(MONTHS) if re.search(r"(?:за|в) " + mo, norm)), None)
                     dc_ = next((c for c in sch[child] if re.search(r"(?:_at|_date|_on)$|^date$|^check_in$", c)), None)
                     extra_ = f" AND EXTRACT(MONTH FROM x.{dc_}) = {mo_ + 1}" if mo_ is not None and dc_ else ""
@@ -358,7 +375,7 @@ def _build3(norm, prev):
             inner = " JOIN ".join(f"{t} {al[t]}" + ("" if i == 1 else f" ON {_on(sch, p_[i-1], t, al)}") for i, t in enumerate(p_) if i >= 1)
             first = p_[1]
             cond = _on(sch, g, first, {**al, g: "g"})
-            st.update(g=g, x=child, money=None)
+            st.update(g=g, x=child, money=None, anti=f"SELECT g.* FROM {g} g WHERE NOT EXISTS (SELECT 1 FROM {inner} WHERE {cond})")
             return f"SELECT g.* FROM {g} g WHERE NOT EXISTS (SELECT 1 FROM {inner} WHERE {cond}); Через NOT EXISTS, у кого ни одной записи.", st
     yr_ = re.search(r"\b(?:в|за) (\d{4}) (?:году|год)", norm)
     if yr_ and g and not re.search(r"средн|сумм|выручк|бюджет|зарплат|доход|оплат|сколько|количеств|по кажд|по [а-я]+(?:ам|ям)\b", norm):
@@ -566,7 +583,7 @@ def _build3(norm, prev):
     lim = re.search(r"топ[- ]?(\d+)|первые (\d+)|(\d+) (?:самых|лучших)|лучши\w* (\d+)|(\d+) (?:первых|лучш\w*)", norm)
     if lim:
         sql += f" ORDER BY {name} DESC LIMIT {next(v for v in lim.groups() if v)}"
-    elif re.search(r"популярн|больше всего|чаще всего|самы\w* (?:активн|больш|дорог)|лучш", norm) and not h:
+    elif re.search(r"популярн|больше всего|больше всех|чаще всех|лучше всех|чаще всего|самы\w* (?:активн|больш|дорог)|лучш", norm) and not h:
         sql += f" ORDER BY {name} DESC" + ("" if re.search(r"\bкакие\b|самые|самых", norm) else " LIMIT 1")
     elif re.search(r"меньше всего|худш", norm) and not h:
         sql += f" ORDER BY {name} ASC LIMIT 1"
@@ -592,7 +609,70 @@ def _on(sch, a, b, al):
     return f"{al[a]}.{_singular(b)}_id = {al[b]}.id"
 
 
+RU_COLS = {"ид": "id", "id": "id", "имя": "name", "фио": "name", "название": "title", "наименование": "title", "группа": "group_name", "город": "city",
+           "цена": "price", "стоимость": "cost", "оценка": "grade", "балл": "score", "кредиты": "credits", "дата": "date", "сумма": "amount", "количество": "quantity",
+           "страна": "country", "зарплата": "salary", "возраст": "age", "год": "year", "жанр": "genre", "категория": "category", "email": "email", "телефон": "phone"}
+RU_TABLES = (("студент", "students"), ("курс", "courses"), ("запис", "enrollments"), ("преподавател", "teachers"), ("предмет", "subjects"), ("оценк", "grades"),
+             ("клиент", "clients"), ("заказ", "orders"), ("товар", "products"), ("продукт", "products"), ("книг", "books"), ("автор", "authors"), ("сотрудник", "employees"),
+             ("отдел", "departments"), ("пользовател", "users"), ("покупател", "customers"), ("врач", "doctors"), ("пациент", "patients"), ("прием", "visits"),
+             ("фильм", "films"), ("билет", "tickets"), ("сеанс", "sessions"), ("продаж", "sales"), ("категори", "categories"), ("город", "cities"), ("групп", "groups"))
+
+
+def _ru_schema(norm):
+    """«Студенты(ид, имя), Записи(ид, студент_ид, курс_ид)» -> English names to build with, and the way back."""
+    found = re.findall(r"(?:^|[\s,.:;])([а-я]{4,})\s*\(([а-я_ ,]+)\)", norm)
+    if len(found) < 2:
+        return None
+    back, tables = {}, {}
+    for ru, cols in found:
+        en = next((e for st_, e in RU_TABLES if ru.startswith(st_)), None)
+        if not en or en in tables:
+            return None
+        tables[en], back[en] = ru, ru
+    sing = {ru: en for en, ru in tables.items()}
+    parts = []
+    for ru, cols in found:
+        en_t, en_cols = sing[ru], []
+        for c in [c.strip() for c in cols.split(",") if c.strip()]:
+            m = re.match(r"([а-я]+)_ид$", c)
+            if m:
+                ref = next((e for st_, e in RU_TABLES if m[1].startswith(st_)), None)
+                if not ref:
+                    return None
+                en_c = _singular(ref) + "_id"
+            else:
+                en_c = RU_COLS.get(c) or next((v for k, v in RU_COLS.items() if c.startswith(k[:4]) and len(k) >= 4), None)
+                if not en_c:
+                    return None
+            en_cols.append(en_c)
+            back[en_c] = c
+        parts.append(f"{en_t}({', '.join(en_cols)})")
+    return "таблицы: " + ", ".join(parts) + ". ", back
+
+
+def _ru_back(sql, back):
+    for en in sorted(back, key=len, reverse=True):
+        sql = re.sub(r"(?<![a-zа-я_])" + re.escape(en) + r"(?![a-zа-я_])", back[en], sql)
+    return sql
+
+
 def build(norm, prev=None):
+    ru_ = _ru_schema(norm)
+    back_ = ru_[1] if ru_ else (prev or {}).get("ru_back")
+    if ru_:
+        tail_ = re.sub(r"(?:^|[\s,.:;])[а-я]{4,}\s*\([а-я_ ,]+\)", " ", norm)
+        tail_ = re.sub(r"^\W*(?:таблиц\w*|схема|дано|даны|есть)?\W*", "", tail_).strip()
+        norm = ru_[0] + tail_
+    r = _build_core(norm, prev)
+    if r and back_:
+        st_ = dict(r[1] or {})
+        st_["ru_back"] = back_
+        sql_, _, rest_ = r[0].partition("; ")
+        return _ru_back(sql_, back_) + ("; " + rest_ if rest_ else ""), st_
+    return r
+
+
+def _build_core(norm, prev=None):
     if re.search(r"\bselect\b", norm):
         return None
     norm = re.sub(r"\b(?:общ\w+ )?объем\w*", "сумма", norm)
