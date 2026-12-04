@@ -1113,6 +1113,8 @@ class Session:
         if recalled:
             return recalled
         own_words = OWN_WORDS.search(question.casefold().replace("ё", "е"))
+        if own_words and re.search(r"^(?:а |ну )?(?:что|какой вопрос) (?:я )?(?:сказал|написал|спросил|спрашивал)\w* (?:до этого|только что|перед этим|прошлым|последним)\W*$|^(?:а |ну )?(?:какое слово|что) (?:я )?(?:сказал|написал) (?:самым )?первым\W*$", question.casefold().replace("ё", "е")):
+            own_words = None
         if not own_words and self.turns and BOT_WORDS.search(question.casefold().replace("ё", "е")):
             quoted = self._after_quoted_words(question)
             if quoted:
@@ -1446,6 +1448,9 @@ class Session:
                 yield "persona", f"Привет, {self.user_name}) Я Тимур, " + ("тоже с ЕНУ, второй курс, информационные системы." if same_ else "второй курс ЕНУ, сам из Караганды.") + (" Приятного)" if eat_ else ""), None
         if self.turns and re.search(r"около \d+ тысяч", self.turns[-1][1]) and re.search(r"долго (?:\w+ )?(?:думал|считал)|так не считают|не посчитал", question, re.I):
             yield "follow-up", "Так я и не считал точно, прикинул на глаз. Если надо до единицы — дай минуту и листочек.", None
+        if self.turns and re.search(r"^(?:а |ну )?(?:что|какой вопрос) (?:я )?(?:сказал|написал|спросил|спрашивал)\w* (?:до этого|только что|перед этим|прошлым|последним)\W*$|^(?:а )?(?:какой|что) (?:был |было )?(?:мой )?(?:предыдущ|прошл|последн)\w* (?:мой )?вопрос\W*$", question, re.I):
+            quoted = re.sub(r"\?\s*", ". ", self.turns[-1][0]).strip(" .!")
+            yield "recall", f"Ты написал: «{quoted[:200]}». Помню)"[:300], None
         if self.first_question and not re.search(r"\bбы\b", question, re.I) and re.search(r"перв\w* (?:что|сообщени|вопрос|фраз)\w*.{0,25}(?:написал|спросил|писал|сказал)|(?:я )?(?:написал|спросил|сказал) (?:у тебя |тебя |тебе )?(?:самым )?первым|(?:что|какой) (?:было |был )?(?:перв\w* )?мо\w* (?:перв\w* )?вопрос\w*\W*$|^(?:а )?(?:какой|что) (?:был |было )?(?:мой )?перв\w* (?:мой )?вопрос\w*\W*$", question, re.I):
             quoted = re.sub(r"\?\s*", ". ", self.first_question).strip(" .!")
             yield "recall", f"Ты написал: «{quoted}». Помню, помню."[:300], None
