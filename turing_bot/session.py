@@ -4270,6 +4270,10 @@ class Session:
         if re.match(r"\s*а\s", question.casefold()):
             low = list(self.turns)[-1][1].casefold().replace("ё", "е")
         if 1 <= len(words) <= 2 and all(w[:5] in low for w in words) and not re.search(r"\b(?:где|кто|кем|кого|кому|что|чем|как|когда|почему|зачем|сколько|какой|какая|какое|какие|куда|откуда|чей|чья)\b", q):
+            # «Собаки нет» → «Собака?»: a negated fact is confirmed as «нет», never «так и есть».
+            pos_ = min(low.find(w[:5]) for w in words)
+            if re.search(r"\b(?:не|нет|без|ни)\b", low[max(0, pos_ - 25):pos_]) or re.search(r"\b(?:нет|не было)\b", low[pos_:pos_ + 30]) or re.match(r"\s*(?:не|нет)\b", low):
+                return "Не, я же говорил)"
             return "Ага, " + ("немного)" if re.search(r"немного|есть немного", low) else "так и есть)")
         return None
 
