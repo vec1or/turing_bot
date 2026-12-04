@@ -904,6 +904,14 @@ def _mirror_question(who, rest):
     return "ты " + verb + (" " + tail if tail else "") + "?"
 
 
+
+STATEMENT_REACTIONS = (
+    "Понял) Ну рассказывай дальше.",
+    "О, прикольно) Не знал.",
+    "Ясно) Интересно.",
+    "А, понятно) Классно.",
+)
+
 class Session:
     def __init__(self, directory=None):
         self.retrieval_off = RETRIEVAL_OFF
@@ -1182,6 +1190,9 @@ class Session:
                     reply = "Спасибо) Приятно, правда."
                 elif route == "fallback" and re.match(r"^\W*(?:пока|до свидания|бывай)\b", question, re.I):
                     reply = "Пока) Было приятно поболтать."
+                # «Я учусь в КазНУ», «Моя мама врач»: a statement about the asker gets a reaction, not «интересный вопрос».
+                elif route == "fallback" and "?" not in raw and re.match(r"^\W*(?:я|у меня|мне|мой|моя|мои|мы)\b", question, re.I) and not re.search(r"\b(?:ты|тебя|тебе|твой|твоя|вы|вас|вам|кто|что|где|когда|почему|зачем|как|сколько|какой|какая|какие|ли|бот\w*|робот\w*|нейросет\w*)\b", question, re.I) and len(question.split()) <= 8 and not re.search(r"рассказывай дальше|сочувствую|Рад за тебя|удачи", reply):
+                    reply = STATEMENT_REACTIONS[len(self.history) % len(STATEMENT_REACTIONS)]
                 if re.search(r"\bя (?:\w+ ){0,2}\w+(?:лась|ала|ила|ела|яла)\b|\bя (?:\w+ )?(?:устала|рада|готова|одна)\b|^(?:\w+ ){0,2}\w+лась\b", question, re.I) and not re.search(r"\bя (?:\w+ ){0,2}\w+(?:ал|ил|ел|ял)\b|\bя (?:\w+ )?(?:устал|рад|готов)\b", question, re.I):
                     self.user_female = True
                 if re.search(r"\bя (?:\w+ ){0,2}(?:\w+(?:ал|ил|ел)|забыл|устал|рад|готов)\b", question, re.I) and not re.search(r"\bя (?:\w+ ){0,2}\w+(?:лась|ала|ила|ела|яла)\b", question, re.I):
