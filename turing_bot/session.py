@@ -1133,7 +1133,11 @@ class Session:
         own_words = OWN_WORDS.search(question.casefold().replace("ё", "е"))
         if own_words and re.search(r"^(?:а |ну )?(?:что|какой вопрос) (?:я )?(?:сказал|написал|спросил|спрашивал)\w* (?:до этого|только что|перед этим|прошлым|последним)\W*$|^(?:а |ну )?(?:какое слово|что) (?:я )?(?:сказал|написал) (?:самым )?первым\W*$", question.casefold().replace("ё", "е")):
             own_words = None
-        if not own_words and self.turns and BOT_WORDS.search(question.casefold().replace("ё", "е")):
+        # «Что ты написал на Python» asks about his code, not about his earlier words.
+        code_q_ = re.search(r"(?:написал|писал|сделал)\w* (?:\w+ )?на (?:python|питоне|пайтоне|c\+\+|си|js|javascript|java|джаве|django|джанго)\b", question.casefold())
+        if code_q_:
+            own_words = None
+        if not own_words and not code_q_ and self.turns and BOT_WORDS.search(question.casefold().replace("ё", "е")):
             quoted = self._after_quoted_words(question)
             if quoted:
                 return quoted
