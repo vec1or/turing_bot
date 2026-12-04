@@ -1240,6 +1240,12 @@ class Session:
                     self.pending_greet = None
                     if len(reply) + len(greet) + 12 <= 300:
                         reply = f"Привет, {greet}) " + reply
+                # «Привет, сколько тебе лет?» — a greeting is greeted back before the answer.
+                hello_ = re.match(r"^\W*(привет\w*|прив|хай|салам\w*|салем|сәлем|здравствуй\w*|добрый (?:день|вечер)|доброе утро)\b[,!.)\s]+\S", raw, re.I)
+                if hello_ and not greet and not re.match(r"^\W*(?:привет|здравств|салам|сәлем|хай|добр)", reply, re.I):
+                    word_ = "Здравствуйте) " if re.match(r"здравствуйте|добр", hello_[1], re.I) else "Привет) "
+                    if len(word_) + len(reply) <= 300:
+                        reply = word_ + reply
                 if reply.startswith("Айгерим.") and getattr(self, "user_name", None) == "Айгерим":
                     reply = "Тоже Айгерим, прикинь)" + reply[len("Айгерим."):]
                 self.turns.append((question, reply))
