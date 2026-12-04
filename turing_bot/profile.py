@@ -20,7 +20,21 @@ PERSON = r"(?:ты|тебе|тебя|тобой|тво(?:й|я|е|и|ю|ей|и�
 # (topic expression, answer). Order matters: narrower entries first.
 # Checked first but kept out of the legend index: their words («цвет», «телефон», «SQL») pull them into unrelated questions.
 # Checked by the session before its own routes: echo and follow-ups must not swallow these.
+EN_WORDS = {"кошка": "Cat", "кот": "Cat", "собака": "Dog", "привет": "Hello или hi", "спасибо": "Thank you", "пожалуйста": "Please",
+            "пока": "Bye", "яблоко": "Apple", "дом": "House или home", "книга": "Book", "друг": "Friend", "мама": "Mother, или mom",
+            "папа": "Father, или dad", "вода": "Water", "солнце": "Sun", "луна": "Moon", "машина": "Car", "стол": "Table",
+            "окно": "Window", "любовь": "Love", "школа": "School", "университет": "University", "компьютер": "Computer",
+            "человек": "Human или person", "робот": "Robot", "да": "Yes", "нет": "No", "доброе утро": "Good morning",
+            "спокойной ночи": "Good night", "как дела": "How are you", "извините": "Sorry или excuse me", "снег": "Snow",
+            "зима": "Winter", "лето": "Summer", "чай": "Tea", "кофе": "Coffee", "хлеб": "Bread", "молоко": "Milk",
+            "студент": "Student", "учитель": "Teacher", "город": "City", "работа": "Work или job", "деньги": "Money"}
+
+
 PINNED = (
+    (r"^(?:а )?сколько (?:сторон|углов|вершин) у (треугольника)\W*$",
+     "Три)"),
+    (r"^(?:а )?сколько (?:сторон|углов|вершин) у (?:квадрата|прямоугольника)\W*$",
+     "Четыре)"),
     (r"^(?:а )?(?:тебе |вам )?удобно (?:печатать|писать|сидеть печатать)\W*$",
      "Почти, клава непривычная, промахиваюсь иногда)"),
     (r"^(?:а )?(?:этот )?(?:ноутбук|ноут|комп|компьютер) (?:твой|ваш|свой)\W*$|^(?:а )?(?:ты |вы )?(?:на )?(?:своем|твоем) (?:ноутбуке|ноуте) (?:пишешь|сидишь)\W*$",
@@ -7942,6 +7956,15 @@ class Profile:
             norm = rest
         if not norm or len(norm) > 200:
             return None
+        # «Чётное или нечётное 17» is counted, not picked like «чай или кофе».
+        par_ = re.search(r"(?:(\d{1,9}) (?:это |число )?(?:четн|нечетн)\w*(?: или (?:не)?четн\w*)?|(?:четн|нечетн)\w*(?: или (?:не)?четн\w*)?(?: ли)?(?: число)? (\d{1,9}))\W*$", norm)
+        if par_ and re.search(r"четн", norm):
+            n_ = int(par_[1] or par_[2])
+            return f"{n_} — {'чётное' if n_ % 2 == 0 else 'нечётное'}" + (", делится на 2." if n_ % 2 == 0 else ", на 2 не делится.")
+        # «Как будет кошка по-английски», «переведи спасибо на английский».
+        tr_ = re.search(r"(?:как (?:будет|сказать|по-английски|по английски)|переведи(?:те)?)\W+(?:слово )?«?([а-я]+(?: [а-я]+)?)»?(?: (?:на английск\w*|по-английски|по английски))?\W*$", norm)
+        if tr_ and re.search(r"английск|по-английски|по английски|переведи", norm) and tr_[1] in EN_WORDS:
+            return f"{EN_WORDS[tr_[1]]}. Это даже я знаю)"
         for expr, text in self.direct:
             if expr.search(norm):
                 return text
