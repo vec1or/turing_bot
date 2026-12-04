@@ -957,6 +957,7 @@ class Session:
         self.repeat_list = None
         self.user_female = False
         self.name_female = False
+        self.name_gender_set = None
         self.recalled_target = None
         self.history.clear()
         self.persona.reset()
@@ -1420,6 +1421,11 @@ class Session:
         if job_m and not re.search(r"(?:ты|тебя) (?:\w+ )?работа|где (?:я )?работаю|помнишь|кем (?:я )?работаю", question.casefold()):
             self.user_job = job_m[1]
         asks_name = re.search(r"как меня зовут|мо[её] имя|помнишь,? как меня|как я представил\w*", question, re.I)
+        # «Меня зовут Асель. Как меня зовут?» in one message.
+        same_name_ = re.search(r"\b(?:меня зовут|мо[её] имя)\s+([А-ЯЁA-Z][а-яёa-z]{2,})[.!,]+\s+(?:\w+ ){0,3}(?:как меня зовут|как мое имя|как моё имя)", question, re.I)
+        if same_name_:
+            self.user_name = same_name_[1][:1].upper() + same_name_[1][1:].lower()
+            yield "recall", f"{self.user_name}) Только что же прочитал.", None
         intro = None if asks_name else (re.search(r"\b(?:меня зовут|мо[её] имя|зови меня)\s+([А-ЯЁA-Zа-яё][а-яёa-z]{2,})", question, re.I)
                                        or re.search(r"\bменя\s+(?:кстати\s+|вообще\s+)?(?!все|так|тоже|никак|вообще|кстати)([а-яё]{3,})\s+зовут", question, re.I)
                                        or re.search(r"(?:^|[,.!)?]\s*)(?:а )?я (?:кстати |вообще-то |вообще )?([А-ЯЁ][а-яё]{2,})(?:[,.!)]|\s+(?:кстати|если что|приятно)|$)", question)
@@ -1457,9 +1463,11 @@ class Session:
                 yield "persona", f"Привет, {self.user_name}) Я Тимур, " + ("тоже с ЕНУ, второй курс, информационные системы." if same_ else "второй курс ЕНУ, сам из Караганды.") + (" Приятного)" if eat_ else ""), None
         if self.turns and re.search(r"около \d+ тысяч", self.turns[-1][1]) and re.search(r"долго (?:\w+ )?(?:думал|считал)|так не считают|не посчитал", question, re.I):
             yield "follow-up", "Так я и не считал точно, прикинул на глаз. Если надо до единицы — дай минуту и листочек.", None
-        if self.turns and re.search(r"^(?:а |ну )?(?:что|какой вопрос) (?:я )?(?:сказал|написал|спросил|спрашивал)\w* (?:до этого|только что|перед этим|прошлым|последним)\W*$|^(?:а )?(?:какой|что) (?:был |было )?(?:мой )?(?:предыдущ|прошл|последн)\w* (?:мой )?вопрос\W*$", question, re.I):
+        if self.turns and re.search(r"^(?:а |ну )?(?:что|какой вопрос) (?:я )?(?:сказал|написал|спросил|спрашивал)\w* (?:до этого|только что|перед этим|прошлым|последним)\W*$|^(?:а )?(?:какой|что) (?:был |было )?(?:мой )?(?:предыдущ|прошл|последн)\w* (?:мой )?вопрос\W*$|^(?:а )?повтори(?:те)? (?:мой )?(?:последн|предыдущ|прошл)\w* (?:мой )?вопрос\W*$", question, re.I):
             quoted = re.sub(r"\?\s*", ". ", self.turns[-1][0]).strip(" .!")
             yield "recall", f"Ты написал: «{quoted[:200]}». Помню)"[:300], None
+        if not self.first_question and not self.turns and not re.search(r"\bбы\b", question, re.I) and re.search(r"(?:какой|что|каким)\w* (?:\w+ ){0,3}(?:перв\w* (?:вопрос|сообщени|фраз)|(?:задал|задала|спросил|спросила|написал|написала|сказал|сказала) (?:самым )?первым)", question, re.I):
+            yield "recall", "Так это и есть первый вопрос)", None
         if self.first_question and not re.search(r"\bбы\b", question, re.I) and re.search(r"перв\w* (?:что|сообщени|вопрос|фраз)\w*.{0,25}(?:написал|спросил|писал|сказал)|(?:я )?(?:написал|спросил|сказал) (?:у тебя |тебя |тебе )?(?:самым )?первым|(?:что|какой) (?:было |был )?(?:перв\w* )?мо\w* (?:перв\w* )?вопрос\w*\W*$|^(?:а )?(?:какой|что) (?:был |было )?(?:мой )?перв\w* (?:мой )?вопрос\w*\W*$", question, re.I):
             quoted = re.sub(r"\?\s*", ". ", self.first_question).strip(" .!")
             yield "recall", f"Ты написал: «{quoted}». Помню, помню."[:300], None
@@ -2041,9 +2049,9 @@ class Session:
                 yield "follow-up", "Тыщи полторы обычная, с сыром под две.", None
             if "раз в пару месяцев" in last_a.casefold() and re.search(r"давно|последний раз|когда", ql):
                 yield "follow-up", "На осенних каникулах, в начале ноября. Мама три дня кормила без остановки)", None
-            if re.search(r"сколько (?:\w+ )?(?:я )?(?:тебе )?(?:уже )?вопрос", ql):
+            if re.search(r"сколько (?:\w+ ){0,3}вопрос", ql) and re.search(r"\bя\b|задал|задали|спросил|уже|было", ql):
                 n_ = len(self.history) + 1
-                yield "recall", f"Штук {n_ - n_ % 5 if n_ > 10 else n_}, наверное, я не считал. Но много уже)", None
+                yield "recall", (f"{n_}, вроде. Если этот тоже считать)" if n_ <= 6 else f"Штук {n_ - n_ % 5 if n_ > 10 else n_}, наверное, я не считал. Но много уже)"), None
             if re.search(r"на прощани|что (?:ты )?(?:мне )?скажешь напоследок", ql):
                 bits_ = []
                 if getattr(self, "user_exam", None):
