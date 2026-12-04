@@ -1545,7 +1545,7 @@ class Session:
                 yield "follow-up", "В детстве на Балхаше чуть не утонул, дядя вытащил. С тех пор так.", None
             if "Бешбармак, конечно" in self.turns[-1][1] and re.search(r"почему|наоборот", ql):
                 yield "follow-up", "Шаурму я и так каждую неделю ем, а бешбармак — это праздник и бабушка. Тут без вариантов.", None
-            if "скриптонит" in recent and re.search(r"посоветуй|что послушать|что включить", ql):
+            if "скриптонит" in recent and re.search(r"посоветуй|что послушать|что включить", ql) and not re.search(r"фильм|сериал|книг|игр|кино|аниме|мульт|куда|место", ql):
                 yield "follow-up", "Скриптонит — «Это любовь» и «Положение», с них начни. Если зайдёт, дальше сам затянешься.", None
             flock_ = getattr(self, "flock", None)
             if flock_ and re.search(r"овец|овцы|овеч", ql) and re.search(r"напомни|в той задач|сколько (?:\w+ )?осталось", ql) and not re.search(r"\d", ql):
