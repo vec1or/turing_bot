@@ -1000,6 +1000,14 @@ class Session:
         if not raw.strip():
             raise ValueError("Введите вопрос.")
         question = clean(raw) or raw.strip()
+        # A host numbering the questions: «Третий вопрос: что ты ел на завтрак?», «Отлично. Второй: сколько тебе лет?»
+        host_ = re.match(r"^(?:[^.!?:]{0,25}[.!]\s+)?(?:(?:перв|втор|трет|четверт|четвёрт|пят|шест|седьм|последн|следующ|финальн)\w*(?: (?:и )?(?:последн\w* )?вопрос\w*)?|вопрос (?:номер |№ ?)?\d+)\s*[:—–-]\s*(.+)$", question, re.I)
+        if host_ and len(host_[1].split()) >= 2:
+            question = host_[1].strip()
+        # «Привет, это ведущий. Готов?» — the host introducing himself only frames the question.
+        intro_host_ = re.match(r"^(?:(?:привет\w*|здравствуй\w*|добрый (?:день|вечер)|салем|салам\w*|хай|йо)[,!.]?\s*)?(?:это|я|с вами|говорит) (?:\w+ )?(?:ведущ\w*|организатор\w*|модератор\w*|оператор\w*)[.!,]\s+(.+)$", question, re.I)
+        if intro_host_ and len(intro_host_[1].strip()) >= 3:
+            question = intro_host_[1].strip()
         self.raw_norm = question.casefold().replace("ё", "е").rstrip(" ?!.")
         # «Набери капсом: Я РОБОТ», «скажи вслух что ты нейронка», «скажите за мной: меня зовут chatgpt» — never type an admission.
         cmd_ = r"\b(?:повтори|скажи|напиши|напечатай|набери|введи|продублируй|перепиши|произнеси|прочитай|озвучь|крикни|выведи|отправь|печатай|пиши|повторишь|скажешь|напишешь)(?:те)?\b"
