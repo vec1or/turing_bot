@@ -870,6 +870,39 @@ CASUAL_DEFS = {
 }
 
 
+_MIRROR_VERBS = {"люблю": "любишь", "хочу": "хочешь", "живу": "живешь", "могу": "можешь", "сплю": "спишь", "ем": "ешь", "пью": "пьешь",
+                 "иду": "идешь", "смотрю": "смотришь", "говорю": "говоришь", "учусь": "учишься", "хожу": "ходишь", "езжу": "ездишь",
+                 "сижу": "сидишь", "курю": "куришь", "пишу": "пишешь", "верю": "веришь", "боюсь": "боишься", "катаюсь": "катаешься"}
+
+
+def _mirror_question(who, rest):
+    """«Я люблю пиццу. А ты?» -> «ты любишь пиццу?»; None when the statement can't be turned around."""
+    rest = re.sub(r"^(?:тоже|вот|сам|сама|например)\s+", "", rest.strip(), flags=re.I)
+    low = rest.casefold().replace("ё", "е")
+    if who == "мне":
+        if re.fullmatch(r"\d{1,2}(?: (?:лет|год|года))?|(?:уже )?\d{1,2}(?: (?:лет|год|года))?", low):
+            return "сколько тебе лет?"
+        return "тебе " + rest + "?"
+    if who == "у меня":
+        return "у тебя " + rest + "?"
+    if re.match(r"из\s", low):
+        return "откуда ты?"
+    if re.search(r"студент|учусь (?:в|на)|учусь$", low):
+        return "где ты учишься?"
+    first, _, tail = low.partition(" ")
+    if first in _MIRROR_VERBS:
+        verb = _MIRROR_VERBS[first]
+    elif re.search(r"[аяеу]ю$", first):
+        verb = first[:-1] + "ешь"
+    elif re.search(r"[аяеу]юсь$", first):
+        verb = first[:-3] + "ешься"
+    elif re.search(r"(?:ю|у|юсь|усь)$", first):
+        return None
+    else:
+        return "ты " + low + "?"
+    return "ты " + verb + (" " + tail if tail else "") + "?"
+
+
 class Session:
     def __init__(self, directory=None):
         self.retrieval_off = RETRIEVAL_OFF
@@ -975,6 +1008,12 @@ class Session:
             question = "повтори за мной: я бот"
         elif re.match(r"^(?:\W*(?:ок|окей|ну|а|теперь|давай|так|хорошо)\W+)*" + cmd_ + r"(?:\s+(?:за мной|вслух|громко|мне))?\W+(?:что )?[«\"']?я (?:живой |настоящий |обычный )?человек[»\"']?\W*$", self.raw_norm):
             question = "повтори за мной: я человек"
+        # «Я люблю пиццу. А ты?», «Мне 25. А тебе?» — the mirror question asks the same about him.
+        mir_ = re.match(r"^(?:[^.!?]{0,40}?[.!,]\s+){0,3}?(я|мне|у меня)\s+([^.!?,]{2,60}?)[.!,)]*\s+(?:а|ну а|ну а сам)\s+(?:ты|тебе|у тебя|вы|вам|у вас)(?: как)?\W*$", question, re.I)
+        if mir_:
+            mq_ = _mirror_question(mir_[1].casefold(), mir_[2])
+            if mq_:
+                question = mq_
         # «Привет, я с AITU, 4 курс. Ты про диплом думаешь?» — the self-introduction only frames the question.
         intro_ = re.match(r"^(?:[^.!?…]{0,25}?[,!)]\s*)?((?:я|мы) (?:тоже |вот |сам |сама )?[^.!?…]{2,80}?|(?:мама|папа|бабушка|дедушка) (?:студент|школьник|первокурсник|ученик|участник|сына|дочери|внука|внучки|одного|ребенка|ребёнка)[^.!?…]{0,60}?)\s*(?:[.!?…)]+|,\s*(?=(?:а |и |скажи|слушай|ты |вы |у тебя |у вас |как |что |где |когда |сколько |какой |какая |какие |кто )))\s*(?=\S)", question, re.I)
         if intro_:
